@@ -42,7 +42,7 @@ The source audio starts at the transition with a 0.6 s fade-in. The intro itself
 
    ```bash
    bash "$SKILL_DIR/scripts/logo-intro.sh" --logo public/logo-white.png --video in.mp4 \
-     --out "$SCRATCH/preview.mp4" --title "Merge & Tell" --glow 0d7ea4 --preview 6
+     --out "$SCRATCH/preview.mp4" --title "My App" --glow 0d7ea4 --preview 6
    ```
 
 6. **Render the full video** with the same flags minus `--preview`. Write it next to the
@@ -62,8 +62,8 @@ what is actually in the video: grab six frames across it (one `ffmpeg -ss` per f
 `hstack`/`vstack` into one sheet) and read them, plus the PR or commits behind the feature
 if there are any. Don't describe a screen you haven't seen.
 
-**Voice first.** If the project has a first-person voice file (`docs/founder-voice.md` in
-mergetel), read it before writing and obey it over anything here. Then run `unslop` on the
+**Voice first.** If the project has a first-person voice file (such as
+`docs/founder-voice.md`), read it before writing and obey it over anything here. Then run `unslop` on the
 drafts. Voice first, unslop second.
 
 **Deliver three pairs, three different angles.** Each pair is a title and an opener of one

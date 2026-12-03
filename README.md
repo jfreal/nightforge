@@ -243,6 +243,8 @@ skills/unslop/
 skills/simple-issue-description/
   SKILL.md                      turns a rough report or PR into a plain-language issue
   agents/openai.yaml            display metadata for Codex-style agent hosts
+skills/changelog-entry/
+  SKILL.md                      writes the PR's changelog file, sized major/medium/minor, in users' words
 skills/video-logo-intro/
   SKILL.md                      prepends an animated logo opening to a video with ffmpeg
   scripts/logo-intro.sh         the renderer: glow, wordmark, xfade, preview contact sheet
@@ -526,6 +528,19 @@ Comes with the plugin (see [Install](#install)).
 Turns a rough bug report, feature request, support note or PR into a short issue about the
 problem and the behavior you want, with the implementation detail taken out. User-invokable:
 `/simple-issue-description`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `changelog-entry`
+
+Writes the changelog entry for the current PR. Each change is one file,
+`changelog/YYYY-MM-DD-<slug>.md`, with a title, date, size (major, medium or minor) and 1-3 short
+bullets written for the product's users. Each site turns those files into a JSON Feed at
+`/changelog.json`. The skill reads the diff, picks the size or decides the PR needs no entry,
+writes the file and mentions it in the PR body. A repo with no `changelog/` folder gets told so,
+not a new pipeline. User-invokable: `/nightforge:changelog-entry`.
 
 ### Install
 
