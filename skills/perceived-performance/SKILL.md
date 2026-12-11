@@ -65,10 +65,11 @@ When reviewing an existing app, report findings as a table: `Interaction | Curre
 ### Optimistic UI
 - Snapshot the previous state, apply the expected result locally, send the request, then **reconcile** with the server's response. Server-assigned IDs, timestamps and computed fields replace the optimistic placeholders.
 - On failure, roll back to the snapshot, show a clear error tied to the affected item (not just a generic toast), and offer retry.
+- A rollback must never undo a newer edit. Restore the snapshot only if the item still holds the value this mutation wrote; if a later mutation has changed it, keep the current value and reconcile with the server. Where that check is awkward, queue mutations per item so each starts after the previous one settles.
 - Use client-generated IDs or idempotency keys so retries can't create duplicates.
 - While a mutation is pending, cancel or ignore in-flight refetches of the same data, so a stale response doesn't overwrite the optimistic state.
 - Mark pending items subtly (reduced opacity, a small "saving" indicator) when the user might act on them before confirmation.
-- **Don't** use it for payments, irreversible actions, or operations needing strict cross-user consistency (last seat, unique names, inventory). Those stay pessimistic, or get optimistic UI backed by a server-side linearizable check and a graceful conflict message.
+- **Don't** use it for payments or irreversible actions: those always stay pessimistic. Operations needing strict cross-user consistency (last seat, unique names, inventory) stay pessimistic too, with one exception: a reversible one may be optimistic when a server-side linearizable check backs it and a conflict rolls back with a graceful message.
 
 ### Skeletons
 - Match the real layout's dimensions so nothing shifts when content arrives (CLS ≈ 0).
