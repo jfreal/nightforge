@@ -15,7 +15,7 @@ Use these thresholds to decide what each interaction needs:
 |---|---|---|
 | < 16 ms | Smooth frame | Animations and drag stay on the compositor (transform/opacity) |
 | < 100 ms | Instant | Visual acknowledgment of every input (pressed state, focus, toggle flip) |
-| 100 ms to 1 s | Slight delay, still in flow | Acknowledge right away. No spinner; it would only flash |
+| 100 ms to 1 s | Slight delay, still in flow | Acknowledge right away. No loader for the first ~300 ms; past that the anti-flicker rules below apply |
 | 1 s to ~4 s | Waiting | Skeleton or inline spinner, shown only after ~300 ms |
 | > ~4 s | Losing attention | Determinate progress, steps, or move the work to the background and notify |
 | > ~10 s | Gone | Background job + notification/toast; never block the UI |
@@ -46,7 +46,7 @@ When reviewing an existing app, report findings as a table: `Interaction | Curre
 | Any input | Immediate acknowledgment |
 | Mutation that's likely to succeed, reversible and low-stakes (like, toggle, reorder, rename, add item, mark done) | Optimistic UI |
 | Mutation that's high-stakes or irreversible (payment, delete without undo, publish, send) | Pessimistic: disable + inline progress, then confirm |
-| Destructive action users do often | Optimistic removal + Undo toast (perform after the undo window) |
+| Destructive action users do often | Optimistic removal + Undo toast (perform after the undo window, and right away if the user navigates away or closes the page first) |
 | Initial page or section load with a known layout | Skeleton |
 | Refetch / filter / pagination when data is already on screen | Keep stale content visible + subtle busy indicator |
 | Data the user will likely need next | Prefetch on intent |
@@ -59,7 +59,7 @@ When reviewing an existing app, report findings as a table: `Interaction | Curre
 ### Immediate acknowledgment
 - Every clickable element has `:active`/pressed styling and responds within one frame.
 - Toggles, checkboxes and tabs change state visually before any network call resolves.
-- Submit buttons switch to a busy state right away (label change or inline spinner). Prevent double submits by disabling or ignoring repeat clicks, not by hiding the button.
+- Submit buttons switch to a busy state right away (label change or inline spinner). Prevent double submits by ignoring repeat clicks (`aria-disabled="true"`), not by hiding the button. The native `disabled` attribute drops keyboard focus from the button the user just pressed.
 - Input must never feel dropped. If the main thread is busy, the work is too heavy for it: chunk it, defer it, or move it to a worker.
 
 ### Optimistic UI
