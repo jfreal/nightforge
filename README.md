@@ -245,6 +245,8 @@ skills/simple-issue-description/
   agents/openai.yaml            display metadata for Codex-style agent hosts
 skills/changelog-entry/
   SKILL.md                      writes the PR's changelog file, sized major/medium/minor, in users' words
+skills/perceived-performance/
+  SKILL.md                      makes a UI feel fast — time budgets, optimistic UI, skeletons, prefetch
 skills/video-logo-intro/
   SKILL.md                      prepends an animated logo opening to a video with ffmpeg
   scripts/logo-intro.sh         the renderer: glow, wordmark, xfade, preview contact sheet
@@ -541,6 +543,19 @@ bullets written for the product's users. Each site turns those files into a JSON
 `/changelog.json`. The skill reads the diff, picks the size or decides the PR needs no entry,
 writes the file and mentions it in the PR body. A repo with no `changelog/` folder gets told so,
 not a new pipeline. User-invokable: `/nightforge:changelog-entry`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `perceived-performance`
+
+Makes a UI feel fast whether or not the backend gets faster. It inventories a screen's
+interactions and loads, sorts each by how long it takes and how risky it is, and picks a pattern:
+instant acknowledgment, optimistic UI with rollback, skeletons, keeping stale content during
+refetch, prefetch on intent, stale-while-revalidate, streaming, or a background job. It ends with
+a checklist run on a throttled network. Reviews come back as a table of interactions with a
+recommended pattern and priority for each. User-invokable: `/nightforge:perceived-performance`.
 
 ### Install
 
