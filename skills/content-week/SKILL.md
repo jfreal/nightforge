@@ -39,6 +39,7 @@ like `My Drive/content/<product>/`. Keep every path relative to the content fold
   footage/in/<idea>/  this week's raw clips, one folder per video idea
   footage/out/<idea>/ copy.md and the cut variants
   ready/            the variants after sound was added in Edits, same file names
+  archive/<week-start>/  a finished week's footage/, ready/ and logs, moved here by step 5
 ```
 
 A file in `footage/in/` or `ready/` may still be syncing from Drive. A 0-byte file, or one
@@ -76,7 +77,13 @@ Always read `brand.md` and `hooks.txt` first.
 
 ## 2. Write
 
+If `footage/out/` or `ready/` still holds a previous week (a `footage/out/week.md` with an
+older date), stop and ask whether to archive it to `archive/<that week-start>/` first. Never
+mix two weeks in these folders.
+
 Ask for the date the week starts. Suggest the next Monday from `date`, but never assume it.
+Save the confirmed date to `footage/out/week.md` (one line, `week-start: YYYY-MM-DD`): the
+schedule run reads it from there.
 
 For each folder in `footage/in/`:
 
@@ -157,7 +164,9 @@ Edits.
 Read the `postiz-post` skill first. Its platform notes (TikTok's required toggles, X's
 `who_can_reply_post`, Instagram's `post_type`) and its upload steps apply here unchanged.
 
-1. If `ready/` is empty, stop and say so. Match every file in `ready/` to a variant in
+1. Read the week start from `footage/out/week.md` and confirm it with the user before
+   assigning any slot. If the file is missing, ask for the date; never assume one.
+   If `ready/` is empty, stop and say so. Match every file in `ready/` to a variant in
    `footage/out/` by name and to its caption in `copy.md`. Ask about any that don't match.
 2. `integrationList` for the TikTok, Instagram and X channel ids for this product. If the
    product has a Postiz group, use it. If Postiz isn't connected, stop and say how to connect it.
@@ -173,11 +182,17 @@ Read the `postiz-post` skill first. Its platform notes (TikTok's required toggle
    product's timezone to UTC. If there are more variants than slots, use the best ones and
    list the rest as spares.
 6. Create every post with `integrationSchedulePostTool` and `type: draft`, with its date set
-   to its slot. One call per day is fine; `content` is HTML, one `<p>` per paragraph. Drafts
+   to its slot. Before each call, skip any file and channel pair already in
+   `footage/out/schedule-log.md`, so a retry after a failed call never drafts a post twice.
+   One call per day is fine; `content` is HTML, one `<p>` per paragraph. Drafts
    don't publish, so this step needs no approval, but **never** use `now` or `schedule` here,
    even if asked mid-run: tell the user to approve the drafts in Postiz instead.
-7. Write `footage/out/schedule-log.md`: date, time, channel, file, caption, post id.
-8. Finish with how many drafts went to each channel and "Open Postiz, Calendar, week view to
+7. Append to `footage/out/schedule-log.md` right after each call that succeeds, not at the
+   end: date, time, channel, file, caption, post id.
+8. Once every file is drafted, move `footage/in/`, `footage/out/` and `ready/` contents into
+   `archive/<week-start>/` (moves, not deletes) so next week starts empty. If some files
+   failed, leave everything in place and say which.
+9. Finish with how many drafts went to each channel and "Open Postiz, Calendar, week view to
    approve."
 
 ## Over time
