@@ -140,10 +140,12 @@ Hook text for the first 3 seconds (`hook.txt` holds the text, two lines at most)
 
 ```bash
 ffmpeg -y -i joined.mp4 \
-  -vf "drawtext=textfile=hook.txt:fontfile='FONT':fontsize=64:fontcolor=white:borderw=5:bordercolor=black:x=(w-text_w)/2:y=h*0.2:enable='lt(t,3)'" \
+  -vf "drawtext=textfile=hook.txt:expansion=none:fontfile='FONT':fontsize=64:fontcolor=white:borderw=5:bordercolor=black:x=(w-text_w)/2:y=h*0.2:enable='lt(t,3)'" \
   -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a copy FINAL.mp4
 ```
 
+- `expansion=none` keeps a `%` in a hook ("Cut 40% of prep") as text; without it drawtext
+  fails on a stray `%`.
 - `FONT` is a bold font already on the machine. On Windows, `C:/Windows/Fonts/arialbd.ttf`
   works; in the filter, escape the drive colon as `C\:/Windows/Fonts/arialbd.ttf`.
 - Name each file `<idea>_<hook-slug>_<ig|tt>_<seconds>s.mp4`.
@@ -179,8 +181,9 @@ Read the `postiz-post` skill first. Its platform notes (TikTok's required toggle
    Postiz web app; it has returned an empty list for them.
 5. Spread the posts over the week: Instagram variants across the Instagram times in
    `brand.md`, the TikTok cut on TikTok and X at their times, each converted from the
-   product's timezone to UTC. If there are more variants than slots, use the best ones and
-   list the rest as spares.
+   product's timezone to UTC. Get the current UTC time with `date -u` and use only slots
+   still ahead of it; a week that has already started loses its past slots. If there are more
+   variants than slots, use the best ones and list the rest as spares.
 6. Create every post with `integrationSchedulePostTool` and `type: draft`, with its date set
    to its slot. Before each call, skip any file and channel pair already in
    `footage/out/schedule-log.md`, so a retry after a failed call never drafts a post twice.
@@ -189,8 +192,10 @@ Read the `postiz-post` skill first. Its platform notes (TikTok's required toggle
    even if asked mid-run: tell the user to approve the drafts in Postiz instead.
 7. Append to `footage/out/schedule-log.md` right after each call that succeeds, not at the
    end: date, time, channel, file, caption, post id.
-8. Once every file is drafted, move `footage/in/`, `footage/out/` and `ready/` contents into
-   `archive/<week-start>/` (moves, not deletes) so next week starts empty. If some files
+8. Once every file is drafted, move this week's files into `archive/<week-start>/` (moves,
+   not deletes) so next week starts empty: everything in `footage/out/` and `ready/`, and only
+   the `footage/in/<idea>/` folders that have a matching `footage/out/<idea>/`. Any other
+   folder in `footage/in/` is next week's clips still arriving from Drive; leave it. If some files
    failed, leave everything in place and say which.
 9. Finish with how many drafts went to each channel and "Open Postiz, Calendar, week view to
    approve."
@@ -208,6 +213,6 @@ Read the `postiz-post` skill first. Its platform notes (TikTok's required toggle
 |---|---|
 | `drawtext` error, or no text on screen | The font path is wrong or unescaped. On Windows escape the drive colon (`C\:/...`). Check `ffmpeg -filters` lists `drawtext` |
 | Concat fails or audio drifts | A segment has a different audio layout or no audio. Re-make it with the silent-clip command, so every segment is AAC 48 kHz stereo |
-| Clip is sideways | Phone rotation tag. Re-encode it once (`ffmpeg -i raw.mov -c:a copy fixed.mp4`) and cut from `fixed.mp4` |
+| Clip is sideways | The cut commands already apply a phone's rotation tag, so a sideways result means the tag is missing or wrong. Rotate it once (`ffmpeg -i raw.mov -vf transpose=1 -c:v libx264 -crf 18 -c:a aac fixed.mp4`; `transpose=2` turns the other way) and cut from `fixed.mp4` |
 | Postiz rejects the batch (`output.errors`) | Nothing was created. Fix the setting it names and resend the whole call |
 | No upload box and no API key | Ask the user to set `POSTIZ_API_KEY`, or to upload the `ready/` files in Postiz and paste their `https://uploads.postiz.com/` links |
