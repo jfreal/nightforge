@@ -257,6 +257,8 @@ skills/short-form-video-edit/
   scripts/render.py             the renderer: crop and zoom per cut, word captions, graphics, sync check
 skills/postiz-post/
   SKILL.md                      posts one video to every channel in a Postiz group, copy tailored per channel
+skills/content-week/
+  SKILL.md                      a week of shorts per product: niche research, hooks, ffmpeg variants, Postiz drafts
 .claude-plugin/
   plugin.json                   the repo as one plugin: every skill under skills/
   marketplace.json              the repo as its own marketplace, listing that plugin
@@ -598,6 +600,23 @@ before anything goes out. After your yes it uploads the file through the Postiz 
 schedules every channel. It reports each post's preview link. The skill also lists the platform
 settings that broke a post before, such as X's reply setting and TikTok's required toggles.
 User-invokable: `/nightforge:postiz-post`. Needs the Postiz MCP connected, and `ffmpeg` for the upload copy. Optional: `POSTIZ_API_KEY` in the environment, to upload without the upload box.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `content-week`
+
+Turns a week of filmed clips into a week of drafted posts for one product. It searches what went
+viral in the niche that week, writes 6 hooks per video idea in the product's voice, lets you
+fix the hooks, then cuts 6 Instagram variants and 1 TikTok cut per idea with ffmpeg, hook text
+burned into the first 3 seconds. You add sound in Instagram's Edits app, then
+`/nightforge:content-week schedule` puts every post into Postiz as a draft on its slot. It never
+publishes or schedules; you approve on the Postiz calendar. Each product keeps its own content
+folder with `brand.md` (voice, CTA, posting plan, banned words) and `hooks.txt` (winners the
+skill reads every week); `/nightforge:content-week setup` makes one. Adapted from Nicholas
+Calez's Codex skill. Needs `ffmpeg` and `ffprobe` and the Postiz MCP. Optional:
+`POSTIZ_API_KEY`, as for `postiz-post`.
 
 ### Install
 
