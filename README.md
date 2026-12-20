@@ -231,6 +231,8 @@ skills/index-sweep/
   SKILL.md                      the weekly indexing sweep: inspect, live-check, send to Omega Indexer
 skills/codebase-cleanup/
   SKILL.md                      the whole-repo audit — research, size, one PR per finding
+skills/codebase-gardening/
+  SKILL.md                      repeated mistakes from git history, each turned into a proven rule, one PR per weed
 skills/pr-sweep/
   SKILL.md                      the open-PR walk — still-needed check, review, fix, owner decides, merge when green
   EVIDENCE.md                   dated case law behind each rule — grepped, never read whole
@@ -462,6 +464,21 @@ before fixing it — a finding that turns out wrong is recorded as rejected, not
 
 Comes with the plugin (see [Install](#install)). Defaults (labels, title prefix, branch prefix)
 sit in the config table at the top of the skill.
+
+## `codebase-gardening`
+
+Finds up to three "weeds" in a repo: classes of mistakes its history shows people or agents
+making again and again. It mines fix and revert commits, fix-ups inside PRs, repeated review
+comments and red-main runs, and counts a class only once it has happened at least twice. Each weed
+gets fixed at the highest rung that works: one source of truth, then types, then a lint or CI
+check whose error names what to use instead, then a test, with docs as the last resort. Every new
+check is proven to fail on a real past commit that had the bug and pass on the fix, and that proof
+goes in the PR body. One small, ready-for-review PR per weed. It never merges, and opens fewer PRs
+rather than inventing a weed. User-invokable: `/nightforge:codebase-gardening`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
 
 ## `pr-sweep`
 
