@@ -33,7 +33,7 @@ that looks right locally is right for the whole repo.
   can push but not open PRs, push and list compare URLs in the report.
 - Don't commit, build or check out in the user's checkout. Each weed gets its own worktree:
   `git fetch origin` then `git worktree add ../garden-<slug> -b <BRANCH_PREFIX><slug> origin/<BASE>`.
-  Remove it once its PR is open.
+  Keep it until the PR's CI is green and its review findings are fixed (Phase 5), then remove it.
 
 ## Phase 1: Learn the repo
 
@@ -41,19 +41,24 @@ that looks right locally is right for the whole repo.
    `.cursor/rules/`, CI workflows, and build manifests (`package.json`, `*.csproj`, `pyproject.toml`,
    `Makefile`, ...).
 2. Write down the exact test, lint, typecheck and build commands, and which ones CI runs. A new
-   rule must hook into one of these, so it runs where people already look. Run them once on `BASE`
-   and save the output to `RUN_DIR/baseline.txt`; anything already red is pre-existing.
+   rule must hook into one of these, so it runs where people already look. Run them once on `BASE`,
+   in a throwaway worktree (`git worktree add --detach ../garden-baseline origin/<BASE>`, removed
+   afterwards), never in the user's checkout, and save the output to `RUN_DIR/baseline.txt`;
+   anything already red is pre-existing.
 3. List open PRs and issues (`gh pr list`, `gh issue list`) so you don't duplicate work in flight.
 
 ## Phase 2: Mine history for weeds (read-only)
 
 Gather raw evidence into `RUN_DIR/evidence.md`. Useful sources:
 
-- **Fix and revert commits:** `git log --oneline -i -E --grep='fix|revert|again|regress|hotfix|oops|forgot|missed|typo' -n 500`.
+- **Fix and revert commits:** `git log --oneline -i -E --grep='fix|revert|again|regress|hotfix|oops|forgot|missed|typo' --since=<start>`,
+  where `<start>` is the older of 6 months ago and the 300th commit's date
+  (`git log -1 --skip=299 --format=%cI`), so the search covers all of `LOOKBACK`.
   Open the diffs; the subject alone isn't evidence.
 - **Fix-ups inside PRs:** commits like "address review", "fix CI", "fix lint" on merged branches
   (`git log --first-parent` on `BASE` vs the PR's own commits, or `gh pr view <n> --json commits`).
-- **Review comments:** `gh api repos/{owner}/{repo}/pulls/comments --paginate` and
+- **Review comments:** `gh api 'repos/{owner}/{repo}/pulls/comments?since=<start>&per_page=100' --paginate`
+  (the same `<start>` as above, so it stays inside `LOOKBACK`) and
   `gh pr list --state merged --limit 100 --json number,title,reviews`. Look for the same remark on
   different PRs, from humans and from bots (CodeRabbit, Copilot, Claude).
 - **Red main:** `gh run list --branch <BASE> --status failure --limit 50`, and the commit that
@@ -101,15 +106,17 @@ In the weed's worktree:
    if the rule can't land without that, and keep it in the same PR.
 2. **Prove it fails on the old bug.** Pick at least one real commit from Phase 2 where the mistake
    happened (the commit *before* its fix). Run the new check against that tree, for example
-   `git worktree add --detach ../garden-proof <bad-sha>`, copy or apply only the check, run it.
-   It must fail, with a message that points at the mistake.
+   `git worktree add --detach ../garden-proof-<slug> <bad-sha>`, copy or apply only the check, run
+   it, then `git worktree remove ../garden-proof-<slug>`. It must fail, with a message that points
+   at the mistake.
 3. **Prove it passes on the fix** (the fix commit's tree) **and on your branch.**
 4. Run the repo's full test, lint, typecheck and build. A rule that turns anything else red
    doesn't ship until fixed. Never skip or weaken an existing test.
 5. Save every command and its output to `RUN_DIR/proof-<slug>.md`.
 
 If a check can't be made to fail on any real past commit, it doesn't prove anything. Drop the weed
-or move down a rung.
+or move down a rung. A docs or rules weed (rung 5) has no check to run: its proof is the past
+commits it would have warned against, quoted in the PR's Proof section.
 
 ## Phase 5: Open the PR
 
@@ -164,7 +171,8 @@ being watched.
 
 - Never merge. Never enable auto-merge. Never push to `BASE` or force-push shared branches.
 - Every weed is backed by at least `MIN_REPEATS` real occurrences in history. No history, no PR.
-- Every new check is proven against a real past commit. No proof, no PR.
+- Every new check is proven against a real past commit. No proof, no PR. (A docs-only weed proves
+  itself with the quoted past commits instead; see Phase 4.)
 - One weed per PR. Never a draft.
 - No production actions: no deploys, releases, publishes, secret changes or hosted DB writes.
 - Don't touch other people's open PRs or branches.
