@@ -11,7 +11,9 @@ Scan all repositories in %USERPROFILE%\source\repos\jfreal for stale worktrees a
 4. Present a summary table or list, then prompt the user with specific commands to remove any items they choose — do not execute removals automatically.
 
 How to run it:
-- Use the script next to this file, in report mode, and have it write the safe cleanup script too. With today's date as YYYY-MM-DD:
+- Create today's folder first. The scan's output is redirected into it, and the shell opens that file before the script runs, so the folder must already exist. With today's date as YYYY-MM-DD:
+    New-Item -ItemType Directory -Force -Path %USERPROFILE%\source\repos\jfreal\nightforge\.cleanup-YYYY-MM-DD | Out-Null
+- Then run the script next to this file, in report mode, and have it write the safe cleanup script into that folder too:
     python %USERPROFILE%\.claude\scheduled-tasks\git-cleanup\git_cleanup.py --ps1 %USERPROFILE%\source\repos\jfreal\nightforge\.cleanup-YYYY-MM-DD\cleanup.ps1 > %USERPROFILE%\source\repos\jfreal\nightforge\.cleanup-YYYY-MM-DD\scan.txt
 - Never pass --apply. Never run cleanup.ps1 with -Apply yourself.
 - Check the generated script by running it once with no arguments (a dry run that changes nothing):

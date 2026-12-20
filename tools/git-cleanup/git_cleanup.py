@@ -429,7 +429,26 @@ def confirm(prompt):
 # ---------------------------------------------------------------- actions
 
 
+def current_head(path: Path):
+    res = git(["rev-parse", "--verify", "--quiet", "HEAD"], path)
+    return res.out if res.ok and res.out else None
+
+
+def checked_out_branches(repo: Path):
+    out = git(["worktree", "list", "--porcelain"], repo).out
+    return {ln[len("branch refs/heads/"):] for ln in out.splitlines()
+            if ln.startswith("branch refs/heads/")}
+
+
 def remove_worktree(w, force):
+    # A merged worktree (A, or B with --force) is removed because it is inside base.
+    # Re-check its HEAD now: commits made since the scan would go with the folder.
+    # An unmerged worktree (D) was picked by hand knowing that, so it is not re-checked.
+    if w.merged_base and w.exists:
+        base = base_branch(w.repo)
+        head = current_head(w.path)
+        if not base or not head or not is_ancestor(w.repo, head, "refs/heads/" + base):
+            return False, "HEAD is no longer fully inside main/master; left alone"
     args = ["worktree", "remove"]
     if force:
         args.append("--force")
@@ -446,19 +465,32 @@ def remove_worktree(w, force):
 def delete_branch(b, allow_force):
     # 'git branch -d' checks against HEAD (or the branch's upstream), not main.
     # When the repo has a feature branch checked out it refuses branches that
-    # are in main. So check main ourselves, then delete with -D.
+    # are in main. So check main ourselves on the branch's current tip, then
+    # delete that exact tip: 'update-ref -d <ref> <sha>' refuses if the branch
+    # moved after the check, which 'branch -D' would not.
+    if b.merged_origin_only and not allow_force:
+        return False, "merged into origin only; needs force"
+    ref = "refs/heads/" + b.name
+    tip = git(["rev-parse", "--verify", "--quiet", ref], b.repo)
+    if not tip.ok or not tip.out:
+        return False, "branch already gone"
+    if b.name in checked_out_branches(b.repo):
+        return False, "checked out in a worktree"
+    base = base_branch(b.repo)
+    if not base:
+        return False, "no main/master"
     if b.merged_origin_only:
-        if not allow_force:
-            return False, "merged into origin only; needs force"
+        target, where = "refs/remotes/origin/" + base, "origin/" + base
     else:
-        base = next((n for n in ("main", "master")
-                     if git(["show-ref", "--verify", "--quiet", "refs/heads/" + n], b.repo).ok), None)
-        if not base or not is_ancestor(b.repo, "refs/heads/" + b.name, "refs/heads/" + base):
-            return False, "no longer fully inside local main/master"
-    res = git(["branch", "-D", b.name], b.repo)
-    if res.ok:
-        return True, res.out or "deleted"
-    return False, res.err.splitlines()[0] if res.err else "git exit " + str(res.code)
+        target, where = "refs/heads/" + base, base
+    if not is_ancestor(b.repo, tip.out, target):
+        return False, "no longer fully inside " + where
+    res = git(["update-ref", "-d", ref, tip.out], b.repo)
+    if not res.ok:
+        return False, res.err.splitlines()[0] if res.err else "git exit " + str(res.code)
+    # 'branch -D' also drops the branch's config section; update-ref does not.
+    git(["config", "--remove-section", "branch." + b.name], b.repo)
+    return True, "deleted (was " + tip.out[:9] + ")"
 
 
 # ---------------------------------------------------------------- PowerShell script
@@ -476,11 +508,13 @@ PS1_HEAD = r'''<#
     - the repo folder is missing
     - the worktree folder is missing, or git no longer lists it
     - the worktree has uncommitted or untracked files (never uses --force)
+    - the worktree's HEAD is no longer fully inside main
     - the branch no longer exists
-    - the branch is checked out in some worktree
+    - the branch is checked out in some other worktree
     - a branch is no longer fully inside main (or origin/main for origin-only items),
-      re-checked right before deleting; it is then deleted with -D, because -d
-      compares with whatever branch is checked out, not main
+      re-checked right before deleting. It is deleted by its checked tip
+      (update-ref -d), not with -d, because -d compares with whatever branch is
+      checked out, not main; if the branch moved after the check, nothing is deleted
   One failure never stops the run. A summary prints at the end.
   To keep an item, delete its line or put # in front of it.
 #>
@@ -514,24 +548,49 @@ function Get-BaseBranch {
     return $null
 }
 
+function Get-WorktreeEntries {
+    # One object per registered worktree: its path (forward slashes) and checked-out branch.
+    param([string]$Repo)
+    $entries = @()
+    $cur = $null
+    foreach ($ln in @(& git -C $Repo worktree list --porcelain 2>$null)) {
+        if ($ln -like 'worktree *') {
+            if ($cur) { $entries += $cur }
+            $cur = [pscustomobject]@{ Path = ($ln.Substring(9) -replace '\\', '/'); Branch = '' }
+        } elseif ($cur -and $ln -like 'branch refs/heads/*') {
+            $cur.Branch = $ln.Substring(18)
+        }
+    }
+    if ($cur) { $entries += $cur }
+    return $entries
+}
+
 function Test-BranchCheckedOut {
-    param([string]$Repo, [string]$Branch)
-    $list = (Invoke-Git $Repo @('worktree', 'list', '--porcelain')).Text
-    return $list -match [regex]::Escape("branch refs/heads/$Branch") + '(\s|$)'
+    # $FreedPath: a worktree this run removes (or, in a dry run, would remove) just
+    # before deleting its branch, so it does not count as holding the branch.
+    param([string]$Repo, [string]$Branch, [string]$FreedPath = '')
+    $freed = $FreedPath -replace '\\', '/'
+    foreach ($e in @(Get-WorktreeEntries $Repo)) {
+        if ($e.Branch -cne $Branch) { continue }
+        if ($freed -and $e.Path -eq $freed) { continue }
+        return $true
+    }
+    return $false
 }
 
 function Remove-SafeBranch {
-    param([string]$Repo, [string]$Flag, [string]$Branch)
+    param([string]$Repo, [string]$Flag, [string]$Branch, [string]$FreedPath = '')
     $label = "$(Split-Path $Repo -Leaf): branch $Branch"
     if (-not (Test-Path -LiteralPath $Repo)) { Write-Result skipped "$label (repo folder missing)"; return }
-    if (-not (Invoke-Git $Repo @('show-ref', '--verify', '--quiet', "refs/heads/$Branch")).Ok) {
-        Write-Result skipped "$label (branch already gone)"; return
-    }
-    if (Test-BranchCheckedOut $Repo $Branch) { Write-Result skipped "$label (checked out in a worktree)"; return }
+    $tip = Invoke-Git $Repo @('rev-parse', '--verify', '--quiet', "refs/heads/$Branch")
+    if (-not $tip.Ok -or -not $tip.Text) { Write-Result skipped "$label (branch already gone)"; return }
+    $sha = $tip.Text
+    if (Test-BranchCheckedOut $Repo $Branch $FreedPath) { Write-Result skipped "$label (checked out in a worktree)"; return }
 
     # 'git branch -d' compares with HEAD (or the branch's upstream), not main, so it
     # refuses merged branches whenever a feature branch is checked out. Check main
-    # ourselves (local main for -d, origin/main for -D), then always delete with -D.
+    # ourselves (local main for -d, origin/main for -D) on the tip read above, then
+    # delete exactly that tip: 'update-ref -d <ref> <sha>' refuses if the branch moved.
     $base = Get-BaseBranch $Repo
     if (-not $base) { Write-Result skipped "$label (no main/master)"; return }
     if ($Flag -ceq '-D') {   # -ceq: PowerShell's -eq ignores case, so '-d' -eq '-D'
@@ -539,12 +598,15 @@ function Remove-SafeBranch {
     } else {
         $target = "refs/heads/$base"; $where = $base
     }
-    $inBase = (Invoke-Git $Repo @('merge-base', '--is-ancestor', "refs/heads/$Branch", $target)).Ok
+    $inBase = (Invoke-Git $Repo @('merge-base', '--is-ancestor', $sha, $target)).Ok
     if (-not $inBase) { Write-Result skipped "$label (not fully in $where any more)"; return }
 
     if (-not $Apply) { Write-Result would "$label (fully in $where)"; return }
-    $r = Invoke-Git $Repo @('branch', '-D', $Branch)
-    if ($r.Ok) { Write-Result done $label } else { Write-Result failed "$label : $($r.Text)" }
+    $r = Invoke-Git $Repo @('update-ref', '-d', "refs/heads/$Branch", $sha)
+    if (-not $r.Ok) { Write-Result failed "$label : $($r.Text)"; return }
+    # 'branch -D' also drops the branch's config section; update-ref does not.
+    $null = Invoke-Git $Repo @('config', '--remove-section', "branch.$Branch")
+    Write-Result done $label
 }
 
 function Remove-SafeWorktree {
@@ -552,13 +614,21 @@ function Remove-SafeWorktree {
     $label = "$(Split-Path $Repo -Leaf): worktree $Path"
     if (-not (Test-Path -LiteralPath $Repo)) { Write-Result skipped "$label (repo folder missing)"; return }
     if (-not (Test-Path -LiteralPath $Path)) { Write-Result skipped "$label (folder not here)"; return }
-    $list = (Invoke-Git $Repo @('worktree', 'list', '--porcelain')).Text -replace '\\', '/'
-    if ($list -notmatch [regex]::Escape("worktree $($Path -replace '\\', '/')") + '(\s|$)') {
+    $want = $Path -replace '\\', '/'
+    if (-not (@(Get-WorktreeEntries $Repo) | Where-Object { $_.Path -eq $want })) {
         Write-Result skipped "$label (git does not list it as a worktree)"; return
     }
     $status = Invoke-Git $Path @('status', '--porcelain')
     if (-not $status.Ok) { Write-Result skipped "$label (could not read status: $($status.Text))"; return }
     if ($status.Text) { Write-Result skipped "$label (has uncommitted or untracked files)"; return }
+    # Commits made since the scan would go with the folder, so re-check HEAD is in main.
+    $base = Get-BaseBranch $Repo
+    if (-not $base) { Write-Result skipped "$label (no main/master)"; return }
+    $head = Invoke-Git $Path @('rev-parse', '--verify', '--quiet', 'HEAD')
+    if (-not $head.Ok -or -not $head.Text) { Write-Result skipped "$label (could not read HEAD)"; return }
+    if (-not (Invoke-Git $Repo @('merge-base', '--is-ancestor', $head.Text, "refs/heads/$base")).Ok) {
+        Write-Result skipped "$label (HEAD not fully in $base any more)"; return
+    }
 
     if (-not $Apply) {
         Write-Result would "$label (worktree remove)"
@@ -566,7 +636,7 @@ function Remove-SafeWorktree {
         $r = Invoke-Git $Repo @('worktree', 'remove', $Path)
         if ($r.Ok) { Write-Result done $label } else { Write-Result failed "$label : $($r.Text)"; return }
     }
-    if ($Branch) { Remove-SafeBranch $Repo '-d' $Branch }
+    if ($Branch) { Remove-SafeBranch $Repo '-d' $Branch $Path }
 }
 
 function Invoke-SafePrune {
@@ -575,6 +645,7 @@ function Invoke-SafePrune {
     if (-not (Test-Path -LiteralPath $Repo)) { Write-Result skipped "$label (repo folder missing)"; return }
     if (-not $Apply) {
         $r = Invoke-Git $Repo @('worktree', 'prune', '--dry-run', '--verbose')
+        if (-not $r.Ok) { Write-Result failed "$label : $($r.Text)"; return }
         if ($r.Text) { Write-Result would "$label ($($r.Text))" } else { Write-Result skipped "$label (nothing to prune)" }
         return
     }
@@ -634,8 +705,9 @@ def write_ps1(dest: Path, worktrees, branches):
     lines.append(PS1_FOOT)
     text = "\n".join(lines) + "\n"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # ASCII + CRLF so Windows PowerShell 5.1 reads it the same way every time.
-    with open(dest, "w", encoding="ascii", errors="replace", newline="\r\n") as fh:
+    # UTF-8 with a BOM + CRLF. Windows PowerShell 5.1 reads a BOM-less file in the ANSI
+    # codepage, and ASCII would turn a path like C:/repos/cafe-with-accent into '?'.
+    with open(dest, "w", encoding="utf-8-sig", newline="\r\n") as fh:
         fh.write(text)
     return sum(1 for ln in lines if ln.startswith(("Remove-Safe", "Invoke-SafePrune")))
 
@@ -668,7 +740,7 @@ def main():
                          "with -Apply) for category A, prunable records and merged branches")
     args = ap.parse_args()
 
-    root = args.root.expanduser()
+    root = args.root.expanduser().resolve()
     if not root.is_dir():
         print("error: root not found: " + str(root), file=sys.stderr)
         return 2
