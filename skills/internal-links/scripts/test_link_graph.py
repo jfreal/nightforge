@@ -60,7 +60,8 @@ class LinkGraph(unittest.TestCase):
         self.assertEqual(clash["targets"], {"/calc/": ["/a/"], "/b/": ["/c/"]})
 
     def test_bad_links_and_orphans(self):
-        cfg = self.site({"/calc/": "", "/a/": "<p><a href=/calc>c</a> <a href=/gone/>g</a>"})
+        cfg = self.site({"/calc/": "", "/a/": "<p><a href=/calc>c</a> <a href=/gone/>g</a>"
+                                 "<a href=/cdn-cgi/l/email-protection>mail</a>"})
         r = lg.audit(cfg)
         self.assertEqual({(b["kind"], b["href"]) for b in r["badLinks"]},
                          {("wrong-form", "/calc"), ("no-page", "/gone/")})

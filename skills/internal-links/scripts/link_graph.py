@@ -241,6 +241,8 @@ def audit(cfg, targets=(), log=None, today=None):
             if parts.scheme not in ("http", "https") or parts.netloc.lower() != host:
                 continue
             to = unquote(parts.path) or "/"
+            if to.startswith("/cdn-cgi/"):  # Cloudflare swaps mailto: links for these on live pages
+                continue
             if to not in pages:
                 twin = next((t for t in (to.rstrip("/"), to + "/", to + ".html") if t in pages), None)
                 on_disk = cfg.get("html") and os.path.exists(os.path.join(cfg["html"], to.strip("/")))
