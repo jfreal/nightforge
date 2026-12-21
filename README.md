@@ -131,7 +131,8 @@ CLIs you have already installed and signed in to, and it uses their credentials:
 | Supabase | `error-sweep` (Supabase adapter) | read-only queries | Reads errors. The adapter forbids `supabase db push` and all DDL. |
 | Your own sites | `error-sweep` (App Insights adapter) | `curl` | Sends `GET` requests to your own host to check that a fix took. |
 | NuGet | `error-sweep` (App Insights adapter) | `curl` | Reads public package version lists from `api.nuget.org`. |
-| OpenSEO | `index-sweep` | OpenSEO MCP | Reads Google Search Console index status for your own sites' pages. Free. |
+| OpenSEO | `index-sweep`, `internal-links` | OpenSEO MCP | Reads Google Search Console index status and search performance for your own sites' pages. Free. |
+| Your own sites | `internal-links` | Python, `GET` | Reads the pages in your sitemap, only when the config names a sitemap instead of a build folder. |
 | Omega Indexer | `index-sweep` | Omega Indexer MCP | Reads campaign history and credits. Creates indexing campaigns, at 1 credit per link. |
 | Google Fonts | `tools/coderabbit-sweep` board | the browser | The generated `board.html` loads IBM Plex from `fonts.googleapis.com` when you open it. |
 
@@ -229,6 +230,10 @@ skills/ci-cost-sweep/
   adapters/test-runners.md      per-test timings and parallelism, per runner
 skills/index-sweep/
   SKILL.md                      the weekly indexing sweep: inspect, live-check, send to Omega Indexer
+skills/internal-links/
+  SKILL.md                      the internal-link pass: measure, judge, a small capped PR, before-and-after
+  scripts/link_graph.py         reads the rendered pages: wrong, dead and missing links, and phrases to link
+  scripts/test_link_graph.py    its tests
 skills/codebase-cleanup/
   SKILL.md                      the whole-repo audit — research, size, one PR per finding
 skills/codebase-gardening/
@@ -533,6 +538,23 @@ the costly audits stop.
 Comes with the plugin (see [Install](#install)). Needs the OpenSEO MCP server. Then write a report
 card ([docs/ga-traffic-report-card-template.md](docs/ga-traffic-report-card-template.md)) into a
 scheduled task.
+
+## `internal-links`
+
+Keeps the links between a site's own pages correct, then adds a few good ones at a time. A script
+reads the rendered HTML and lists links whose words name one page and open another, dead and
+redirecting links, pages nothing links to, and phrases already in the text that could link to a page
+Search Console shows close to ranking. Claude reads each one in context and drops the bad matches.
+Fix scope opens one PR with at most 15 new links, never rewrites a sentence, and logs each change so
+the next runs can compare positions 28 days before and after.
+
+### Install
+
+Comes with the plugin (see [Install](#install)). Needs Python 3.9+, and the OpenSEO MCP server for
+Search Console data (without it, it only makes corrections). Give each repo a
+`.claude/internal-links/config.json`; the fields are in
+[SKILL.md](skills/internal-links/SKILL.md#config). Run `/nightforge:internal-links` to audit,
+`/nightforge:internal-links fix` to open the PR.
 
 ## `unslop`
 
