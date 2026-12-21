@@ -88,7 +88,7 @@ trusting the numbers.
      --log .claude/internal-links/log.csv --targets <temp>/targets.json --out <temp>/links.json
    ```
 
-   On Windows put it on one line. It prints the first 20 of each finding. `--out` has them all.
+   Leave out `--targets` if step 2 was skipped. On Windows put it on one line. It prints the first 20 of each finding. `--out` has them all.
 4. **Judge every finding you intend to act on**, reading the source page around it:
 
    | Finding | What it means | Action |
@@ -132,7 +132,9 @@ a forced link. Prefer fewer. Dropping a weak candidate costs nothing.
    ```
 
    `change` is `fix`, `add` or `list`. `source` and `target` are site paths, spelled as the script
-   prints them. For `list`, write one row per page added, with `list:<name>` as the source.
+   prints them. For `list`, write one row for every page
+   on the list, not only the new ones, because each one's links change. Its source is
+   `list:<name>` and its target is the page.
    Position and impressions are the target page's over the last 28 days: they are the "before".
    Leave them empty if there is no data.
 5. Rebuild, rerun the script, and compare. `badLinks` and `sameTextDifferentPages` must not have

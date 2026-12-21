@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import link_graph as lg
 
@@ -77,6 +78,41 @@ class LinkGraph(unittest.TestCase):
                         f"2026-01-01,add,{source},x,{target},,,,\n")
             today = dt.date(2026, 1, 1) + dt.timedelta(days)
             self.assertEqual(len(lg.audit(cfg, TARGET, log, today)["candidates"]), expected)
+
+    def test_cool_off_covers_the_page_that_lost_a_link(self):
+        log = os.path.join(tempfile.mkdtemp(), "log.csv")
+        self.addCleanup(lambda: (os.remove(log), os.rmdir(os.path.dirname(log))))
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("date,change,source,anchor,target,old_target\n2026-01-01,fix,/x/,x,/y/,/calc/\n")
+        self.assertEqual(self.found("<p>Intro.<p>pace calculator", log=log, today=dt.date(2026, 1, 5)), [])
+
+    def test_skips_a_paragraph_wrapped_in_a_link(self):
+        self.assertEqual(self.found("<p>Intro.</p><a href=/a/x><p>pace calculator</p></a>"), [])
+        self.assertEqual(self.found("<p>Intro.</p><a href=/a/x><p>x</p></a><p>pace calculator</p>"),
+                         ["pace calculator"])
+
+    def test_skips_ignored_inline_text_without_joining_its_neighbours(self):
+        for body in ("<cite>pace calculator</cite>", "pace <cite>x</cite> calculator"):
+            cfg = self.site({"/calc/": "", "/a/": f"<p>Intro.<p>{body}</p>"}, ignore=["cite"])
+            self.assertEqual(lg.audit(cfg, TARGET)["candidates"], [])
+
+    def test_findings_stay_in_scope_but_links_from_outside_count(self):
+        links = "<p><a href=/gone/>g</a> <a href=/calc/>here</a> <a href=/{}/>pace tool</a>"
+        cfg = self.site({"/calc/": "", "/in/": links.format("calc"), "/legal/": links.format("in")},
+                        include=["/calc/", "/in/"])
+        r = lg.audit(cfg)
+        self.assertEqual([b["source"] for b in r["badLinks"]], ["/in/"])
+        self.assertEqual([v["source"] for v in r["vagueText"]], ["/in/"])
+        self.assertEqual((r["sameTextDifferentPages"], r["orphans"]), ([], []))
+
+    def test_encoded_and_plain_paths_are_the_same_page(self):
+        pages = {"https://x.test/s.xml": "<loc>https://x.test/caf%C3%A9/</loc><loc>https://x.test/a/</loc>",
+                 "https://x.test/caf%C3%A9/": "<main></main>",
+                 "https://x.test/a/": "<main><p><a href=/caf%C3%A9/>c</a></main>"}
+        cfg = {**self.site({"/a/": ""}), "html": None, "sitemap": "https://x.test/s.xml"}
+        with mock.patch.object(lg, "fetch", pages.__getitem__):
+            r = lg.audit(cfg, [{"url": "/caf%C3%A9/", "phrases": ["x"]}])
+        self.assertEqual((r["badLinks"], r["targets"][0]["inTextLinksIn"]), ([], 1))
 
     def test_a_typo_in_the_config_stops_the_run(self):
         with self.assertRaises(SystemExit):

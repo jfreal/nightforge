@@ -24,7 +24,7 @@ import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 VOID = set("area base br col embed hr img input link meta source track wbr".split())
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
@@ -40,6 +40,7 @@ LIMITS = {"newLinksPerPage": 3, "newLinksPerRun": 15, "relatedListSize": 6, "coo
 VAGUE = {"here", "click here", "read more", "learn more", "more", "this", "this article", "link",
          "this page", "this post"}
 LOOK = 60
+GAP = " \u2026 "  # stands in for ignored text, so the words either side don't read as one phrase
 
 
 def matches(selector, tag, attrs):
@@ -67,7 +68,10 @@ class Page(HTMLParser):
         return any(s[1] for s in self.stack) and not any(s[2] for s in self.stack)
 
     def flush(self):
-        if self.text.strip() and self.inside():
+        if self.link:  # a link can wrap whole blocks
+            self.spans.append((self.link["at"], len(self.text)))
+            self.link["at"] = 0
+        if self.text.strip(GAP) and self.inside():
             self.blocks.append((any(s[0] in HEADINGS for s in self.stack), self.text, self.spans))
         self.text, self.spans = "", []
 
@@ -123,7 +127,10 @@ class Page(HTMLParser):
     def handle_data(self, data):
         if any(s[0] in SKIP_TEXT for s in self.stack):
             return
-        self.text += re.sub(r"\s+", " ", data)
+        if any(s[2] for s in self.stack):
+            self.text += "" if self.text.endswith(GAP) else GAP
+        else:
+            self.text += re.sub(r"\s+", " ", data)
         if self.link:
             self.link["text"] += data
 
@@ -162,6 +169,7 @@ def read_folder(root):
 
 
 def fetch(url):
+    url = quote(url, safe="%/:?&=#+~!$,;@()*'[]")  # leaves an already encoded URL alone
     req = urllib.request.Request(url, headers={"User-Agent": "internal-links-audit"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read().decode("utf-8", "replace")
@@ -182,7 +190,7 @@ def read_sitemap(sitemap, site, failed):
 
     def one(url):
         try:
-            return urlsplit(url).path or "/", fetch(url)
+            return unquote(urlsplit(url).path) or "/", fetch(url)
         except OSError as e:
             failed.append({"url": url, "error": str(e)})
 
@@ -210,18 +218,19 @@ def in_scope(url, cfg):
 
 
 def cooling(log, today, days):
-    """Pages whose links, in or out, changed too recently to measure or touch again."""
+    """Pages that gained, lost or changed a link too recently to measure or touch again."""
     pages = set()
     if log and os.path.exists(log):
         with open(log, encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
                 if (today - dt.date.fromisoformat(row["date"])).days < days:
-                    pages |= {row["source"], row["target"]}
+                    pages |= {unquote(row.get(k) or "") for k in ("source", "target", "old_target")}
     return pages
 
 
 def audit(cfg, targets=(), log=None, today=None):
     today = today or dt.datetime.now(dt.timezone.utc).date()
+    targets = [{**t, "url": unquote(t["url"])} for t in targets]
     failed, pages = [], {}
     source = read_folder(cfg["html"]) if cfg.get("html") else read_sitemap(cfg["sitemap"], cfg["site"], failed)
     for url, html in source:
@@ -236,6 +245,7 @@ def audit(cfg, targets=(), log=None, today=None):
     out = {u: set() for u in pages}    # targets linked from the content; menus and footers don't count
     bad, anchors, vague = {}, {}, []
     for url, page in pages.items():
+        fixable = in_scope(url, cfg)  # links from other pages count, but aren't reported
         for link in page.links:
             parts = urlsplit(urljoin(cfg["site"].rstrip("/") + url, link["href"].strip()))
             if parts.scheme not in ("http", "https") or parts.netloc.lower() != host:
@@ -252,7 +262,8 @@ def audit(cfg, targets=(), log=None, today=None):
                     continue
                 else:
                     kind, to_page = "no-page", None
-                bad.setdefault((kind, url, to), to_page)
+                if fixable:
+                    bad.setdefault((kind, url, to), to_page)
                 if not to_page:
                     continue
                 to = to_page
@@ -264,6 +275,8 @@ def audit(cfg, targets=(), log=None, today=None):
             if link["in_text"]:
                 text = re.sub(r"\s+", " ", link["text"]).strip()
                 text_in[to].setdefault(url, text)
+                if not fixable:
+                    continue
                 key = anchor_key(text)
                 if text.lower().strip(" .") in VAGUE:
                     vague.append({"source": url, "target": to, "text": text})
