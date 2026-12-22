@@ -121,7 +121,7 @@ Every builder brief includes these constraints:
   permissions. Ship the feature dormant until the secret exists, and name the exact manual step.
 - **Anything that exposes customer data publicly is opt-in per project, default off.**
 - **Cross-customer aggregates** show counts only, apply a minimum crowd (at least 3 distinct
-  orgs), and exclude every org that shares a member with the asker. Those rules alone don't stop
+  orgs), and never include an org that shares a member with the asker. Those rules alone don't stop
   subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also:
   - Use fixed groups that don't overlap (each org in one group), not filters the asker chooses.
     Overlapping groups can be combined to work out one org even when every pair looks safe.
@@ -129,7 +129,8 @@ Every builder brief includes these constraints:
     change comes from at least 3 orgs (added, removed, or with a changed count); otherwise keep
     the old one.
   - Check the crowd and shared-member rules for this asker every time a figure is shown, old ones
-    included. If an old figure no longer passes, show nothing.
+    included. If any org in the group shares a member with the asker, hide that whole figure from
+    them. Never recount the group without that org: two askers could compare answers.
   - If a builder can't enforce all of this, the aggregate doesn't ship. These rules lower the risk;
     they don't prove privacy. For sensitive counts, raise the minimum crowd or add noise, and
     leave that call to the owner.
