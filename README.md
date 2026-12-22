@@ -491,13 +491,14 @@ Comes with the plugin (see [Install](#install)).
 
 Asks what a product would still have if every competitor had its source code, then helps build
 more of it. It scores the product against Helmer's 7 Powers (network effects, lock-in, cornered
-resource, brand, insurgency, scale, operational excellence), separates the cheap-to-clone core
+resource, brand, counter-positioning, scale, process power), separates the cheap-to-clone core
 from what piles up with use, and ranks moat ideas by lock-in *and* by how many new users each
 brings. Below about 10 users it ranks distribution first, and it ends with one cheap test of
 demand. `audit` (the default) only reports. `build` gives each idea its own worktree, branch and
 PR in parallel, with shared migration numbers assigned up front, public exposure opt-in, and
-cross-customer data counts-only behind a minimum crowd. It never merges, deploys or sets secrets.
-User-invokable: `/nightforge:moat-sweep`.
+cross-customer data counts-only behind a minimum crowd and a guard against subtracting answers.
+`build <n,n>` builds the ideas you picked from the audit you read, without reranking them. It never
+merges, deploys or sets secrets. User-invokable: `/nightforge:moat-sweep`.
 
 ### Install
 

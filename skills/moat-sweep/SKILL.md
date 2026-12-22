@@ -22,7 +22,14 @@ Overrides for this run: $ARGUMENTS
 |---|---|
 | *(empty)* or `audit` | Phases 1–3. Report the ranked ideas. Change nothing. |
 | `build` | Phases 1–5 for the top `IDEAS` ideas: one builder per idea, each in its own worktree and PR. |
-| `build <n,n>` | Phases 1–3, then build only the listed idea numbers from the report. Use after an audit. |
+| `build <n,n>` | Phases 4–5 for the listed ideas, numbered as in the audit report the user reviewed. Never regenerates or reranks the list. See below. |
+
+**`build <n,n>` builds what the user picked, not whatever now sits at that number.** Take the
+ideas from the audit report in this conversation, or else from the newest saved
+`moat-sweep-*/report.md` for this product. Skip Phases 1–3 and leave that report as it is.
+Before starting any builder, print each number with its idea's name. If there is no report, a
+number isn't in it, or you can't tell which report the user reviewed, stop and ask. Don't run a
+fresh audit and build from its numbers: the same number can be a different idea.
 
 Anything else: say you did not recognise it, list the values above, and stop.
 
@@ -33,7 +40,7 @@ Anything else: say you did not recognise it, list the values above, and stop.
 | `IDEAS` | `5` | Ideas in the report, and builders in `build`. |
 | `BASE` | repo default branch | Every builder branches from fresh `origin/<BASE>`. Never stacked. |
 | `BRANCH_PREFIX` | `moat/` | One branch per idea: `moat/<slug>`. |
-| `RUN_DIR` | `<scratchpad>/moat-sweep-<YYYY-MM-DD>/` | Notes and the report. Never in the repo. |
+| `RUN_DIR` | `<scratchpad>/moat-sweep-<YYYY-MM-DD>/` | Notes and the report. Never in the repo. If it exists, add `-2`, `-3`: never overwrite an earlier report. |
 
 ## Phase 1: Learn the product (read-only)
 
@@ -56,9 +63,9 @@ whether a clone with the same code would have it too.
 | Lock-in (switching cost) | Does the value grow with time spent in it? | History, baselines, approvals, embedded URLs in other people's pages, a habit a team runs on. |
 | Cornered resource | What does it have that nobody else can get? | Longitudinal data a clone can't backfill; proprietary feeds; expertise or content. |
 | Brand | Would a user pick it over an identical clone, and say why? | The humans behind it, the voice, the trust record. |
-| Insurgency | Is it built for the new world while incumbents are priced for the old one? | Agent-first setup, AI-native workflow. Temporary: convert it into another power. |
+| Counter-positioning | Would an incumbent hurt its own business by copying the model? | Pricing or delivery that would eat the incumbent's revenue. An AI-native workflow alone doesn't count: if they can add it without harm, it is a head start. |
 | Scale economies | Do unit costs fall as it grows? | Rare for small products. Note inference cost: does an AI vendor take the margin? |
-| Operational excellence | Is there a growth or delivery engine competitors can't copy by reading a thread? | A distribution loop of its own; a meta-engine for finding the next channel. |
+| Process power | Is there a way of working, built up over years, that a rival couldn't reproduce even if it knew how it works? | Rare for young products. Shipping fast or running things well doesn't count: rivals can learn that. |
 
 Then say plainly which part of the product is the cheap-to-clone core and which parts pile up
 with use. The moat is never the core job. It is what accumulates after it.
@@ -80,7 +87,7 @@ Rules for the ranking:
 - Name the ideas that need a crowd and the crowd size at which they start to matter.
 - Drop ideas that only add a setting or a dashboard with no accumulation behind it.
 
-Write `RUN_DIR/report.md` and print it:
+Write `RUN_DIR/report.md`, headed with the product's name, and number the ideas. Print it:
 
 1. The source-code test: one line per power, then the cheap core vs what piles up.
 2. Each idea: name, power, what to build (3–5 bullets naming the files or features it extends),
@@ -114,8 +121,12 @@ Every builder brief includes these constraints:
   permissions. Ship the feature dormant until the secret exists, and name the exact manual step.
 - **Anything that exposes customer data publicly is opt-in per project, default off.**
 - **Cross-customer aggregates** show counts only, apply a minimum crowd (at least 3 distinct
-  orgs), and exclude every org that shares a member with the asker, so subtracting two answers
-  can't reveal one org.
+  orgs), and exclude every org that shares a member with the asker. Those rules alone don't stop
+  subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also
+  control overlapping groups and repeated answers. Offer only fixed groups, not filters the asker
+  chooses; publish on a fixed schedule from a stored snapshot, not live; and hold back a new
+  figure when its group differs from an already published overlapping one, or from the same
+  group's last figure, by 1 or 2 orgs. If a builder can't enforce that, the aggregate doesn't ship.
 - Changes to privacy policy or terms are drafted for the owner, never decided by the builder.
 - Final report: what was built, what was skipped and why, what merging ships and to whom, and
   every manual step with the exact command.
