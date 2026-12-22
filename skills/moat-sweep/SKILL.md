@@ -124,9 +124,10 @@ Every builder brief includes these constraints:
   orgs), and exclude every org that shares a member with the asker. Those rules alone don't stop
   subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also
   control overlapping groups and repeated answers. Offer only fixed groups, not filters the asker
-  chooses; publish on a fixed schedule from a stored snapshot, not live; and hold back a new
-  figure when its group differs from an already published overlapping one, or from the same
-  group's last figure, by 1 or 2 orgs. If a builder can't enforce that, the aggregate doesn't ship.
+  chooses, and publish on a fixed schedule from a stored snapshot, not live. Publish a new figure
+  only if its difference from every overlapping figure already published, including the same
+  group's last one, comes from at least 3 orgs (added, removed, or with a changed count).
+  Otherwise keep showing the old figure. If a builder can't enforce that, the aggregate doesn't ship.
 - Changes to privacy policy or terms are drafted for the owner, never decided by the builder.
 - Final report: what was built, what was skipped and why, what merging ships and to whom, and
   every manual step with the exact command.
