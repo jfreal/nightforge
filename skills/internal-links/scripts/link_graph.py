@@ -35,7 +35,7 @@ IMPLIED_END = {"p": {"p"}, "li": {"li", "p"}, "td": {"td", "th", "p"}, "th": {"t
                "tr": {"tr", "td", "th", "p"}, "dt": {"dt", "dd", "p"}, "dd": {"dt", "dd", "p"}}
 CONTAINERS = {"ul", "ol", "table", "dl", "div", "section", "article", "blockquote", "aside", "main"}
 FIELDS = {"site", "build", "html", "sitemap", "content", "ignore", "include", "exclude", "limits",
-          "openseo", "rules"}
+          "openseo", "rules", "dropHtmlExtension"}
 LIMITS = {"newLinksPerPage": 3, "newLinksPerRun": 15, "relatedListSize": 6, "coolOffDays": 28}
 VAGUE = {"here", "click here", "read more", "learn more", "more", "this", "this article", "link",
          "this page", "this post"}
@@ -152,11 +152,13 @@ def load_config(path):
     for s in cfg["content"] + cfg["ignore"]:
         if not s or not re.match(r"[\w-]*([.#][\w-]+)?$", s):
             sys.exit(f"{path}: selector {s!r} must be a tag, .class, #id or tag.class")
+    if not isinstance(cfg.setdefault("dropHtmlExtension", False), bool):
+        sys.exit(f"{path}: dropHtmlExtension must be true or false")
     cfg["limits"] = {**LIMITS, **cfg.get("limits", {})}
     return cfg
 
 
-def read_folder(root):
+def read_folder(root, drop_extension=False):
     if not os.path.isdir(root):
         sys.exit(f"{root}: no such folder. Run the config's build command first.")
     for folder, _, files in os.walk(root):
@@ -165,7 +167,8 @@ def read_folder(root):
                 full = os.path.join(folder, name)
                 url = "/" + os.path.relpath(full, root).replace(os.sep, "/")
                 with open(full, encoding="utf-8", errors="replace") as f:
-                    yield re.sub(r"(^|/)index\.html$", r"\1", url), f.read()
+                    url = re.sub(r"(^|/)index\.html$", r"\1", url)
+                    yield re.sub(r"\.html$", "", url) if drop_extension else url, f.read()
 
 
 def fetch(url):
@@ -232,7 +235,7 @@ def audit(cfg, targets=(), log=None, today=None):
     today = today or dt.datetime.now(dt.timezone.utc).date()
     targets = [{**t, "url": unquote(t["url"])} for t in targets]
     failed, pages = [], {}
-    source = read_folder(cfg["html"]) if cfg.get("html") else read_sitemap(cfg["sitemap"], cfg["site"], failed)
+    source = read_folder(cfg["html"], cfg["dropHtmlExtension"]) if cfg.get("html") else read_sitemap(cfg["sitemap"], cfg["site"], failed)
     for url, html in source:
         p = Page(cfg["content"], cfg["ignore"])
         p.feed(html)
@@ -254,7 +257,8 @@ def audit(cfg, targets=(), log=None, today=None):
             if to.startswith("/cdn-cgi/"):  # Cloudflare swaps mailto: links for these on live pages
                 continue
             if to not in pages:
-                twin = next((t for t in (to.rstrip("/"), to + "/", to + ".html") if t in pages), None)
+                twin = next((t for t in (to.rstrip("/"), to + "/", to + ".html", re.sub(r"\.html$", "", to))
+                             if t in pages), None)
                 on_disk = cfg.get("html") and os.path.exists(os.path.join(cfg["html"], to.strip("/")))
                 if twin:
                     kind, to_page = "wrong-form", twin

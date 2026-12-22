@@ -114,6 +114,17 @@ class LinkGraph(unittest.TestCase):
             r = lg.audit(cfg, [{"url": "/caf%C3%A9/", "phrases": ["x"]}])
         self.assertEqual((r["badLinks"], r["targets"][0]["inTextLinksIn"]), ([], 1))
 
+    def test_a_host_that_drops_the_html_extension(self):
+        cfg = self.site({"/a/": "<p><a href=/help/x>X</a> <a href=/help/x.html>X</a>"}, dropHtmlExtension=True)
+        os.makedirs(os.path.join(self.tmp, "out", "help"))
+        with open(os.path.join(self.tmp, "out", "help", "x.html"), "w", encoding="utf-8") as f:
+            f.write("<main><p>X</main>")
+        bad = {(b["kind"], b["href"], b["page"]) for b in lg.audit(cfg)["badLinks"] if b["href"] != "/calc/"}
+        self.assertEqual(bad, {("wrong-form", "/help/x.html", "/help/x")})
+        cfg["dropHtmlExtension"] = False
+        bad = {(b["kind"], b["href"], b["page"]) for b in lg.audit(cfg)["badLinks"] if b["href"] != "/calc/"}
+        self.assertEqual(bad, {("wrong-form", "/help/x", "/help/x.html")})
+
     def test_a_typo_in_the_config_stops_the_run(self):
         with self.assertRaises(SystemExit):
             self.site({"/a/": ""}, limits={"newLinksPerPgae": 1})
