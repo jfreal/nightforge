@@ -31,7 +31,12 @@ Before starting any builder, print each number with its idea's name. If there is
 number isn't in it, or you can't tell which report the user reviewed, stop and ask. Don't run a
 fresh audit and build from its numbers: the same number can be a different idea.
 
-Anything else: say you did not recognise it, list the values above, and stop.
+**Reading the arguments.** The mode comes first and may be left out; without one, the mode is
+`audit`. Whatever follows is overrides: a product or repo, an idea count, a focus. So
+`/moat-sweep screenery` audits Screenery. Bare numbers after `build` are always idea numbers, even
+a single one or a spaced list: `build 3` builds idea 3, and `build 1, 3` builds ideas 1 and 3. An
+idea count needs the word: `build 3 ideas`. If you can't tell what an argument means, say so, list
+the modes above, and stop.
 
 ## Config
 
@@ -47,7 +52,9 @@ Anything else: say you did not recognise it, list the values above, and stop.
 1. Read README, `CLAUDE.md`, `AGENTS.md`, the docs site, pricing page and onboarding path. Write
    down in one paragraph what the product does, who pays or would pay, and how a user finds it.
 2. Inventory what already exists that touches each power below: commands, API routes, MCP tools,
-   console pages. Ideas must extend these, not duplicate them. List them by name in `RUN_DIR/inventory.md`.
+   console pages. Include work in flight: open PRs and issues (`gh pr list`, `gh issue list`),
+   above all `BRANCH_PREFIX` PRs from an earlier run. Ideas must extend these, not duplicate them.
+   List them by name in `RUN_DIR/inventory.md`.
 3. Get the real usage numbers if any source has them: active users, paying customers, installs,
    callers of a published Action or package. Ask the user if you cannot find them. **The user
    count changes the advice more than anything else in this skill** (see Phase 3).
@@ -104,11 +111,19 @@ One builder per idea. Use `start_session` with `initiation: "user_asked"` and it
 when the host offers sessions (the user asked for the build). Otherwise use one worktree-isolated
 subagent per idea. Before starting them:
 
+- **Cut every worktree from fresh `BASE`.** In the product's repo, `git fetch origin`, then
+  `git worktree add ../moat-<slug> -b <BRANCH_PREFIX><slug> origin/<BASE>`, and point the builder
+  at that path. Don't rely on the host's own worktree isolation: it can branch from the current
+  `HEAD`, and it works in the repo you are in. If the host insists on making the worktree, the
+  builder's first step is to create its branch there from `origin/<BASE>`.
+- **Check what is already in flight.** List the open PRs again, in every build mode. If one already
+  builds a chosen idea, don't start a second builder for it: give the user the link.
 - **Give every builder the full sibling list.** Each brief names all ideas being built this run,
   says to stay inside its own, and to keep changes small near shared code.
 - **Pre-assign shared sequence numbers.** Database migrations, numbered docs or anything with a
   journal: give each builder its own number up front (idea 1 gets the next free number, idea 2
-  the one after, and so on). Parallel builders that all pick "the next free number" collide, and
+  the one after, and so on). A number is free only if neither fresh `origin/<BASE>` nor any open
+  PR uses it. Parallel builders that all pick "the next free number" collide, and
   every merge after the first needs a renumber.
 - **Brief each builder with the repo's own rules**, not restated ones: point at `CLAUDE.md`, the
   test command, the docs location, any map or manifest a CI check enforces.
@@ -121,8 +136,9 @@ Every builder brief includes these constraints:
   permissions. Ship the feature dormant until the secret exists, and name the exact manual step.
 - **Anything that exposes customer data publicly is opt-in per project, default off.**
 - **Cross-customer aggregates** show counts only, apply a minimum crowd (at least 3 distinct
-  orgs), and never include an org that shares a member with the asker. Those rules alone don't stop
-  subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also:
+  orgs), and are hidden whole from an asker who shares a member with any org in them. Those rules
+  alone don't stop subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away
+  D's 7. So also:
   - Use fixed groups that don't overlap (each org in one group), not filters the asker chooses.
     Overlapping groups can be combined to work out one org even when every pair looks safe.
   - Publish on a fixed schedule from a stored snapshot, not live. Replace a figure only when the
@@ -152,8 +168,10 @@ As builders report:
    recommend merging and filing the rest as follow-ups.
 4. Collect every decision that is the owner's (opt-in vs public, policy wording, reviewer
    conflicts, secrets to set) into one list. Ask one question at a time, most blocking first.
-5. Give a merge order: PRs with no shared-sequence files first, then the rest one at a time,
-   each re-checked after the previous merge.
+5. Give a merge order: PRs with no shared-sequence files first, then the rest one at a time in
+   ascending sequence number, each re-checked after the previous merge. Some migration tools skip
+   or refuse a number lower than the last one applied, so if a higher number merges first, the
+   late PR needs a new number before it merges.
 
 Final report: a table of PR, idea, size, CI state, and what is waiting on the owner. Then the
 manual steps, each with its command. In the Claude desktop app a session watches only one PR;
