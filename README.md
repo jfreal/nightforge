@@ -238,6 +238,8 @@ skills/codebase-cleanup/
   SKILL.md                      the whole-repo audit — research, size, one PR per finding
 skills/codebase-gardening/
   SKILL.md                      repeated mistakes from git history, each turned into a proven rule, one PR per weed
+skills/moat-sweep/
+  SKILL.md                      the source-code test and 7 Powers on one product, ranked moat ideas, one PR per idea
 skills/pr-sweep/
   SKILL.md                      the open-PR walk — still-needed check, review, fix, owner decides, merge when green
   EVIDENCE.md                   dated case law behind each rule — grepped, never read whole
@@ -480,6 +482,22 @@ check whose error names what to use instead, then a test, with docs as the last 
 check is proven to fail on a real past commit that had the bug and pass on the fix, and that proof
 goes in the PR body. One small, ready-for-review PR per weed. It never merges, and opens fewer PRs
 rather than inventing a weed. User-invokable: `/nightforge:codebase-gardening`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `moat-sweep`
+
+Asks what a product would still have if every competitor had its source code, then helps build
+more of it. It scores the product against Helmer's 7 Powers (network effects, lock-in, cornered
+resource, brand, insurgency, scale, operational excellence), separates the cheap-to-clone core
+from what piles up with use, and ranks moat ideas by lock-in *and* by how many new users each
+brings. Below about 10 users it ranks distribution first, and it ends with one cheap test of
+demand. `audit` (the default) only reports. `build` gives each idea its own worktree, branch and
+PR in parallel, with shared migration numbers assigned up front, public exposure opt-in, and
+cross-customer data counts-only behind a minimum crowd. It never merges, deploys or sets secrets.
+User-invokable: `/nightforge:moat-sweep`.
 
 ### Install
 
