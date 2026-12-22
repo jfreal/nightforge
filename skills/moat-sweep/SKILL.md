@@ -122,12 +122,17 @@ Every builder brief includes these constraints:
 - **Anything that exposes customer data publicly is opt-in per project, default off.**
 - **Cross-customer aggregates** show counts only, apply a minimum crowd (at least 3 distinct
   orgs), and exclude every org that shares a member with the asker. Those rules alone don't stop
-  subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also
-  control overlapping groups and repeated answers. Offer only fixed groups, not filters the asker
-  chooses, and publish on a fixed schedule from a stored snapshot, not live. Publish a new figure
-  only if its difference from every overlapping figure already published, including the same
-  group's last one, comes from at least 3 orgs (added, removed, or with a changed count).
-  Otherwise keep showing the old figure. If a builder can't enforce that, the aggregate doesn't ship.
+  subtraction: a total of 60 for orgs A, B, C and 67 for A, B, C, D gives away D's 7. So also:
+  - Use fixed groups that don't overlap (each org in one group), not filters the asker chooses.
+    Overlapping groups can be combined to work out one org even when every pair looks safe.
+  - Publish on a fixed schedule from a stored snapshot, not live. Replace a figure only when the
+    change comes from at least 3 orgs (added, removed, or with a changed count); otherwise keep
+    the old one.
+  - Check the crowd and shared-member rules for this asker every time a figure is shown, old ones
+    included. If an old figure no longer passes, show nothing.
+  - If a builder can't enforce all of this, the aggregate doesn't ship. These rules lower the risk;
+    they don't prove privacy. For sensitive counts, raise the minimum crowd or add noise, and
+    leave that call to the owner.
 - Changes to privacy policy or terms are drafted for the owner, never decided by the builder.
 - Final report: what was built, what was skipped and why, what merging ships and to whom, and
   every manual step with the exact command.
