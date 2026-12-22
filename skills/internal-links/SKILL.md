@@ -54,6 +54,7 @@ Corrections (wrong page, dead link, redirect) don't count toward the limits and 
 |---|---|
 | `site` | The live origin. Required |
 | `html` or `sitemap` | Where the pages are: a build folder, or a sitemap URL to read live. Exactly one. Use `sitemap` only for a site whose HTML isn't built to disk. The script reads pages without running JavaScript, so a site rendered in the browser shows up under `noContentElement` |
+| `dropHtmlExtension` | `true` when the build holds `help/x.html` but the host serves it at `/help/x` (Netlify and Cloudflare do). Only with `html`. Without it every such link is reported as `wrong-form` |
 | `build` | Command that fills `html`, run from the repo root |
 | `content` | The element holding the written text: `tag`, `.class`, `#id` or `tag.class`, or a list of them. Required |
 | `ignore` | Elements inside it that aren't running text: calls to action, tables of contents, reference lists |
