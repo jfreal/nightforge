@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NightForge</title>
-<meta name="description" content="Claude Code skills that work your repos overnight: error sweeps, docs drift, CI cost, code cleanup. One small PR per fix, and they never merge.">
+<meta name="description" content="Claude Code skills for code quality, UI, product and marketing. Free, open source, and installed as one plugin.">
 <meta property="og:title" content="NightForge">
-<meta property="og:description" content="Claude Code skills that work your repos overnight. One small PR per fix, and they never merge.">
+<meta property="og:description" content="Claude Code skills for code quality, UI, product and marketing.">
 <meta property="og:image" content="logo.png">
 <link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,23 +178,19 @@
   h2 { font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.01em; margin: 0 0 16px; }
   .sub { color: var(--muted); max-width: 40em; margin: 0 0 48px; font-size: 18px; }
 
-  /* night timeline */
-  .night { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; }
-  .night::before { content: ""; position: absolute; top: 18px; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, var(--line), var(--ember-deep), var(--line)); }
-  .tick { position: relative; padding: 48px 20px 0 0; }
-  .tick::before { content: ""; position: absolute; top: 12px; left: 0; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle, var(--ember-hot), var(--ember-deep)); box-shadow: 0 0 12px 2px rgba(255,120,40,.7); }
-  .tick time { font: 500 14px/1 var(--mono); color: var(--ember); }
-  .tick h3 { margin: 10px 0 6px; font-size: 18px; }
-  .tick p { margin: 0; color: var(--muted); font-size: 15px; }
-
   /* skills */
   .group { margin-bottom: 48px; }
   .group:last-child { margin-bottom: 0; }
-  .group-label { font: 500 13px/1 var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 16px; }
+  .group-label { font: 600 22px/1.2 var(--sans); margin: 0 0 16px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-  .card { background: var(--bg-raised); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
-  .card h3 { margin: 0 0 4px; font: 600 17px/1.3 var(--mono); color: var(--text); }
-  .card .when { font: 500 12px/1 var(--mono); color: var(--ember); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 14px; display: block; }
+  .card { position: relative; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+  .card h4 { margin: 0 0 10px; font: 600 17px/1.3 var(--mono); }
+  .card h4 a { color: var(--text); }
+  .card h4 a::before { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+  .card h4 a::after { content: " ↗"; color: var(--ember); }
+  .card h4 a:hover { text-decoration: none; }
+  .card h4 a:focus-visible { outline: none; }
+  .card h4 a:focus-visible::before { outline: 2px solid var(--ember-hot); }
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
 
   /* rules */
@@ -202,10 +198,6 @@
   .rule h3 { font-size: 18px; margin: 0 0 8px; }
   .rule h3::before { content: "▸ "; color: var(--ember); }
   .rule p { margin: 0; color: var(--muted); font-size: 15px; }
-  .story { margin-top: 56px; background: linear-gradient(90deg, rgba(255,110,30,.08), var(--bg-sunk) 40%); border-left: 3px solid var(--ember-hot); box-shadow: -6px 0 24px -6px rgba(255,120,40,.6); border-radius: 0 12px 12px 0; padding: 28px 32px; }
-  .story p { margin: 0; font-size: 18px; }
-  .story .big { font: 600 40px/1 var(--mono); color: var(--ember-hot); text-shadow: 0 0 18px rgba(255,140,50,.7); display: block; margin-bottom: 12px; }
-  .story .note { margin-top: 10px; color: var(--muted); font-size: 15px; }
 
   /* install */
   .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
@@ -237,14 +229,11 @@
     .emblem { width: 220px; right: -40px; top: -80px; }
     .term-body .code pre { font-size: 12px; }
     .hero-art { margin-top: 40px; }
-    .night { grid-template-columns: 1fr 1fr; row-gap: 32px; }
-    .night::before { display: none; }
     nav ul { display: none; }
     section { padding: 64px 0; }
   }
   @media (max-width: 480px) {
     .wrap { padding: 0 16px; }
-    .night { grid-template-columns: 1fr; }
     .grid { grid-template-columns: 1fr; }
   }
 </style>
@@ -271,8 +260,8 @@
   <div class="wrap">
     <div>
       <p class="eyebrow">A Claude Code plugin</p>
-      <h1>Your repos get fixed <em>overnight</em>.</h1>
-      <p class="lede">NightForge is a set of Claude Code skills that sweep your projects while you're away. They pick up production errors, docs that no longer match the code, wasted CI minutes and starved code reviews. Every fix lands as a small pull request you review in the morning.</p>
+      <h1>Claude Code skills for <em>building products</em>.</h1>
+      <p class="lede">NightForge is one plugin with skills for code quality, UI, product and marketing. Each skill is a Markdown file you can read on GitHub before you run it.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/jfreal/nightforge">View on GitHub →</a>
         <a class="btn" href="#skills">See the skills</a>
@@ -297,56 +286,53 @@
   </div>
 </header>
 
-<section>
-  <div class="wrap">
-    <h2>One night with NightForge</h2>
-    <p class="sub">Each sweep runs as a scheduled task with its own small config card. When there's nothing new, the report is one line.</p>
-    <div class="night">
-      <div class="tick reveal"><time>Every hour</time><h3>Retry starved reviews</h3><p>coderabbit-sweep finds PRs that hit CodeRabbit's rate limit and spends the next free review on the one that has waited longest.</p></div>
-      <div class="tick reveal"><time>Overnight</time><h3>Sweep production errors</h3><p>error-sweep collects errors, dedupes them against the issue tracker, files an issue and opens a fix PR.</p></div>
-      <div class="tick reveal"><time>Weekly</time><h3>Catch docs drift</h3><p>docs-sweep audits every repo that opts in and opens a PR, ready for review, wherever a page no longer matches its code.</p></div>
-      <div class="tick reveal"><time>Morning</time><h3>You review</h3><p>Small PRs, each with evidence and test output. Nothing gets merged until you merge it.</p></div>
-    </div>
-  </div>
-</section>
-
 <section id="skills">
   <div class="wrap">
-    <h2>What's in the box</h2>
-    <p class="sub">Twenty skills in one plugin. Once it's installed they're namespaced, so <code>error-sweep</code> runs as <code>/nightforge:error-sweep</code>.</p>
+    <h2>Skills</h2>
+    <p class="sub">Grouped by what they do. Select a skill to read its file on GitHub. Once installed, <code>error-sweep</code> runs as <code>/nightforge:error-sweep</code>.</p>
 
     <div class="group">
-      <p class="group-label">Scheduled sweeps</p>
+      <h3 class="group-label">Code quality</h3>
       <div class="grid">
-        <div class="card reveal"><h3>error-sweep</h3><span class="when">Overnight</span><p>Collects production errors, normalizes them to stable signatures, triages each against the real source, files an issue and opens a fix PR from an isolated worktree. Adapters for Netlify, Supabase, Azure Application Insights and GitHub.</p></div>
-        <div class="card reveal"><h3>docs-sweep</h3><span class="when">Weekly</span><p>Runs sync-docs across every local repo that carries its config. Where the docs drifted, it opens a PR, ready for review. Clean repos get one line.</p></div>
-        <div class="card reveal"><h3>coderabbit-sweep</h3><span class="when">Hourly</span><p>CodeRabbit's review allowance is shared across all your repos, and PRs that miss it are never retried. This is the retry. Label a PR to put it first in line.</p></div>
-        <div class="card reveal"><h3>ga-traffic-report</h3><span class="when">3x a week</span><p>Pulls a week of GA4 traffic for every site in OpenSEO, flags drops, lost conversions and bot traffic, keeps site audits on a schedule, and republishes one report page.</p></div>
-        <div class="card reveal"><h3>index-sweep</h3><span class="when">Weekly</span><p>Asks Search Console which sitemap pages Google never indexed, checks that they load clean, and sends a capped batch per site to Omega Indexer. It never re-sends a page that failed twice.</p></div>
-        <div class="card reveal"><h3>onboarding-sweep</h3><span class="when">Hourly</span><p>A bot signs up as a new user and logs what it hit to a Notion board. This sweep turns each finding into a fix PR and tracks it through merge and deploy.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/codebase-cleanup/SKILL.md">codebase-cleanup</a></h4><p>Reads the whole repo, logs every finding with <code>path:line</code> evidence and a size, then opens one PR per small fix. Bigger findings become issues.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/codebase-gardening/SKILL.md">codebase-gardening</a></h4><p>Mines git history for mistakes that keep coming back, turns each into a check proven to fail on a real past bug, and opens one PR per weed.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/pr-sweep/SKILL.md">pr-sweep</a></h4><p>Walks your open PRs one at a time: checks each is still needed, reviews and fixes it, verifies the fix in the real app, then waits for your merge-or-close call.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/coderabbit-sweep/SKILL.md">coderabbit-sweep</a></h4><p>Retries CodeRabbit reviews on PRs that hit its rate limit. Label a PR to put it first in line.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/error-sweep/SKILL.md">error-sweep</a></h4><p>Collects production errors, groups the repeats, traces each to the source, files an issue and opens a fix PR. Works with Netlify, Supabase, Azure Application Insights and GitHub.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/ci-cost-sweep/SKILL.md">ci-cost-sweep</a></h4><p>Measures where your CI minutes go, down to each cache, then cuts them without cutting coverage. Run it with <code>fix</code> to get a PR.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/sync-docs/SKILL.md">sync-docs</a></h4><p>Links source files to the doc pages that describe them, and flags pages whose sources changed, orphaned pages and lists that no longer match disk.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/docs-sweep/SKILL.md">docs-sweep</a></h4><p>Runs sync-docs across every local repo that carries its config, and opens a PR where the docs drifted.</p></div>
       </div>
     </div>
 
     <div class="group">
-      <p class="group-label">On demand</p>
+      <h3 class="group-label">UI</h3>
       <div class="grid">
-        <div class="card reveal"><h3>codebase-cleanup</h3><span class="when">/codebase-cleanup</span><p>Reads the whole repo, logs every finding with <code>path:line</code> evidence and a size, then ships one branch and one PR per small fix. Bigger findings become issues.</p></div>
-        <div class="card reveal"><h3>codebase-gardening</h3><span class="when">/codebase-gardening</span><p>Mines git history for mistakes that keep coming back, turns each into a check proven to fail on a real past bug, and opens one PR per weed.</p></div>
-        <div class="card reveal"><h3>moat-sweep</h3><span class="when">/moat-sweep</span><p>Asks what your product keeps if every competitor had its code, scores it on the 7 Powers, and ranks moat ideas that also bring in users. Run it with <code>build</code> to get one PR per idea.</p></div>
-        <div class="card reveal"><h3>pr-sweep</h3><span class="when">/pr-sweep</span><p>Walks your open PRs one at a time: checks each is still needed, merges main in, reviews and fixes it, verifies the fix in the real app, then waits for your merge-or-close call. Merges only when green.</p></div>
-        <div class="card reveal"><h3>ci-cost-sweep</h3><span class="when">/ci-cost-sweep</span><p>Measures where your CI minutes actually go, down to each cache, then cuts them without cutting coverage. Run it with <code>fix</code> to get a PR.</p></div>
-        <div class="card reveal"><h3>sync-docs</h3><span class="when">/sync-docs</span><p>Links source files to the doc pages that describe them, and flags pages whose sources changed, orphaned pages and lists that no longer match disk.</p></div>
-        <div class="card reveal"><h3>internal-links</h3><span class="when">/internal-links</span><p>Finds links that open the wrong page, dead links and pages nothing links to, then adds a few links to pages close to ranking. Small, capped PRs, and it never rewrites a sentence.</p></div>
-        <div class="card reveal"><h3>perceived-performance</h3><span class="when">/perceived-performance</span><p>Makes a UI feel fast: sorts every interaction by how long it takes and how risky it is, then applies the right pattern, from optimistic UI with rollback to skeletons and prefetch.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/perceived-performance/SKILL.md">perceived-performance</a></h4><p>Makes a UI feel fast: sorts every interaction by how long it takes and how risky it is, then applies the right pattern, from optimistic UI with rollback to skeletons and prefetch.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/onboarding-sweep/SKILL.md">onboarding-sweep</a></h4><p>Takes what a test bot hit while signing up as a new user, turns each finding into a fix PR, and tracks it on a Notion board through merge and deploy.</p></div>
       </div>
     </div>
 
     <div class="group">
-      <p class="group-label">Writing</p>
+      <h3 class="group-label">Product</h3>
       <div class="grid">
-        <div class="card reveal"><h3>unslop</h3><span class="when">Any prose</span><p>Strips the tells of AI-written prose and puts a voice back in.</p></div>
-        <div class="card reveal"><h3>simple-issue-description</h3><span class="when">/simple-issue-description</span><p>Turns a rough bug report, request or PR into a short issue about the problem and the behavior you want.</p></div>
-        <div class="card reveal"><h3>changelog-entry</h3><span class="when">/changelog-entry</span><p>Writes the changelog entry a PR owes its users: one small file, sized major, medium or minor, in plain words. Internal-only PRs get none.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/moat-sweep/SKILL.md">moat-sweep</a></h4><p>Asks what your product keeps if every competitor had its code, scores it on the 7 Powers, and ranks moat ideas that also bring in users. Run it with <code>build</code> to get one PR per idea.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/simple-issue-description/SKILL.md">simple-issue-description</a></h4><p>Turns a rough bug report, request or PR into a short issue about the problem and the behavior you want.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/changelog-entry/SKILL.md">changelog-entry</a></h4><p>Writes the changelog entry a PR owes its users: one small file, sized major, medium or minor, in plain words. Internal-only PRs get none.</p></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h3 class="group-label">Marketing</h3>
+      <div class="grid">
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/ga-traffic-report/SKILL.md">ga-traffic-report</a></h4><p>Pulls GA4 traffic for every site in OpenSEO, flags drops, lost conversions and bot traffic, and publishes one report page.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/index-sweep/SKILL.md">index-sweep</a></h4><p>Asks Search Console which sitemap pages Google never indexed, checks that they load clean, and sends a capped batch per site to Omega Indexer.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/internal-links/SKILL.md">internal-links</a></h4><p>Finds links that open the wrong page, dead links and pages nothing links to, then adds a few links to pages close to ranking. It never rewrites a sentence.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/content-week/SKILL.md">content-week</a></h4><p>Plans, writes and cuts a week of short videos for a product, then puts every post into Postiz as a draft for you to approve.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/short-form-video-edit/SKILL.md">short-form-video-edit</a></h4><p>Cuts one raw phone take into a 15 to 60 second vertical short, with jump cuts, word-by-word captions and app screenshots.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/video-logo-intro/SKILL.md">video-logo-intro</a></h4><p>Puts an animated logo opening on a video, and writes the post title and first line to go with it.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/postiz-post/SKILL.md">postiz-post</a></h4><p>Posts a finished video or image to every channel in a Postiz group, with copy written for each one. You approve it first.</p></div>
+        <div class="card reveal"><h4><a href="https://github.com/jfreal/nightforge/blob/main/skills/unslop/SKILL.md">unslop</a></h4><p>Strips the tells of AI-written prose and puts a voice back in.</p></div>
       </div>
     </div>
   </div>
@@ -354,18 +340,12 @@
 
 <section id="rules">
   <div class="wrap">
-    <h2>Built for unattended work</h2>
-    <p class="sub">Every sweep follows the same rules.</p>
+    <h2>How it works</h2>
+    <p class="sub">The skills that change your code follow the same rules.</p>
     <div class="rules">
-      <div class="rule reveal"><h3>It never merges on its own</h3><p>Sweeps open PRs, issues and drafts. Merging is your call: pr-sweep merges only when you say so and every check is green. Deploying and touching production stay with you.</p></div>
+      <div class="rule reveal"><h3>It never merges on its own</h3><p>Skills open PRs, issues and drafts. Merging is your call: pr-sweep merges only when you say so and every check is green. Deploying and touching production stay with you.</p></div>
       <div class="rule reveal"><h3>One finding, one PR</h3><p>Small, separate PRs that are quick to review and easy to revert. Each carries its evidence and test output.</p></div>
       <div class="rule reveal"><h3>It checks before it fixes</h3><p>Each finding is re-checked against the current code. A finding that turns out wrong is recorded as rejected, not shipped.</p></div>
-      <div class="rule reveal"><h3>Quiet when it's clean</h3><p>When nothing new turned up, the report is a single line.</p></div>
-    </div>
-    <div class="story reveal">
-      <span class="big">+71s</span>
-      <p>A dependency cache that "obviously" saved time made every CI run 71 seconds slower.</p>
-      <p class="note">ci-cost-sweep came out of that measurement. Its one rule: measure, never assume.</p>
     </div>
   </div>
 </section>
