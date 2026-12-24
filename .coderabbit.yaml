@@ -1,0 +1,9 @@
+# CodeRabbit configuration
+# Schema: https://docs.coderabbit.ai/configuration/
+
+# Keep the account's CodeRabbit settings for everything not set here.
+inheritance: true
+reviews:
+  auto_review:
+    # Review each PR once, when it opens or leaves draft. Later pushes start no new review.
+    auto_incremental_review: false
