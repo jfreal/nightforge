@@ -77,7 +77,8 @@ GitHub labels are per-repo — and keep it to one or two names, because a label 
 fleet ranks nothing at all.
 
 It is also the only way to get a second review. A PR gets one, whatever is pushed later; adding the
-label after that review asks for one more. Leaving it on does not keep asking.
+label after that review asks for one more, once something new has been pushed. Leaving it on does
+not keep asking.
 
 It reorders the queue; it does not unlock a guard. A labelled PR still waits out its cooldown, a
 churning paused branch, and the give-up flag, because those are what stop one PR eating the whole

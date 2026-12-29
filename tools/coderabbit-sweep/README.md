@@ -10,6 +10,8 @@ one, the oldest otherwise — and spends the one available review on it.
 
 **A PR gets one review.** Later pushes earn no other. To ask for one more, add the
 `coderabbit-priority` label after the review (take it off and put it back if it is already on).
+The extra review comes once something new has been pushed: a commit that already has a review is
+never reviewed again.
 
 ## Set it up
 
@@ -202,7 +204,7 @@ Each of these is a rule from the SKILL, implemented rather than remembered:
 - **One review per PR.** A PR reviewed at any commit is no longer a candidate, however much is
   pushed later. The ledger's `reviewed` map remembers it, because CodeRabbit overwrites the only
   trace of a clean review on the next push. A priority label added after the last review buys one
-  more; a label left on does not buy another.
+  more, once there is a commit that review did not cover; a label left on does not buy another.
 - **Both rate-limit wordings, with the unit captured**, and the size refusal (`Too many files!`,
   no countdown) told apart from a throttle.
 - **`--paginate` everywhere**, with concatenated JSON arrays decoded properly and a zero-byte

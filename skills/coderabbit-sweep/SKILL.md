@@ -431,7 +431,8 @@ next review. Remember reviewed PRs in the ledger as `reviewed: {"<slug>#<n>": {"
 reviewed again. Drop entries for PRs that are no longer open.
 
 **A human can ask for one more** by adding a priority label *after* the last review (compare the
-`labeled` event's `created_at`). A label left on does not ask again, and neither does one whose
+`labeled` event's `created_at`). It takes effect once the head is a commit no review covers: a PR
+reviewed at its current head is never fired at, labelled or not. A label left on does not ask again, and neither does one whose
 history cannot be read.
 
 Candidates are the PRs never reviewed, plus those a label asks about, minus any PR in the ledger's

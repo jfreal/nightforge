@@ -842,7 +842,7 @@ def note_reviewed(ledger, prs):
         sha, was = reviewed_sha(pr), seen.get(pr.key) or {}
         at = parse_ts(was.get("at"))
         if was.get("sha") != sha:
-            at = max((t for t in (at, pr.newest_pass_at or pr.complete_at) if t), default=None)
+            at = max((t for t in (at, pr.newest_pass_at, pr.complete_at) if t), default=None)
         seen[pr.key] = {"sha": sha, "at": iso(at)}
     # A fire that bought a review counts even when GitHub shows no trace of it now: a clean
     # one is overwritten by the next push, and a second one on the same commit moves no SHA.

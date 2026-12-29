@@ -103,6 +103,23 @@ class Once(unittest.TestCase):
         pr = self.labelled(classify([review(LAYOUT, OLD)], labels=["coderabbit-priority"]), ago(100))
         self.assertEqual(rank(pr, ledger)[0], [])
 
+    def test_a_clean_review_newer_than_a_visible_one_settles_the_label(self):
+        # Requested by hand, so no fire records it: the ledger must take the clean review's time.
+        old = review(LAYOUT, OLD, ago(400))
+        clean = {"user": {"login": sweep.BOT}, "created_at": sweep.iso(ago(500)), "updated_at": sweep.iso(ago(200)),
+                 "body": f"{sweep.RECENT_START} {HEAD} {sweep.RECENT_END}"}
+        ledger = {"fired": []}
+        # The ledger already knew the first review.
+        rank(classify([old]), ledger)
+        rank(classify([old], [clean], ["coderabbit-priority"]), ledger)
+        after_push = self.labelled(classify([old], labels=["coderabbit-priority"]), ago(300))
+        self.assertEqual(after_push.tier, "stale")
+        self.assertEqual(rank(after_push, ledger)[0], [])
+
+    def test_a_label_waits_for_a_commit_the_review_did_not_cover(self):
+        pr = self.labelled(classify([review(LAYOUT, HEAD)], labels=["coderabbit-priority"]), ago(100))
+        self.assertEqual(rank(pr), ([], []))
+
     def test_a_review_the_sweep_bought_counts_with_no_trace_left_on_github(self):
         ledger = {"fired": [{"repo": "o/r", "pr": 1, "at": sweep.iso(ago(200)), "outcome": "reviewed"}]}
         self.assertEqual(rank(classify(), ledger)[0], [])
