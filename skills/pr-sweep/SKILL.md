@@ -1,6 +1,6 @@
 ---
 name: pr-sweep
-description: Walk every open PR in a repo with the owner, one at a time, until the queue is empty. For each PR, mark it ready, check it is still needed against its base branch, merge that base in, run a code review and verify every finding, fix what holds up, validate, run the repo's verification skill on the fix in the real app, then hand the owner a fixed-shape write-up and act only on their decision (merge when green, close, change, or hold). Preps the rest of the queue in parallel while the owner reads. Use when the user asks to go through, triage, review, clean up, or merge the open PRs.
+description: Walk every open PR in a repo with the owner, one at a time, until the queue is empty. For each PR, check it is still needed against its base branch, merge that base in, run a code review and verify every finding, fix what holds up, validate, run the repo's verification skill on the fix in the real app, then hand the owner a fixed-shape write-up and act only on their decision (merge when green, close, change, or hold). Preps the rest of the queue in parallel while the owner reads. Use when the user asks to go through, triage, review, clean up, or merge the open PRs.
 user-invocable: true
 argument-hint: "[serial] [oldest|newest] [PR numbers to limit to]"
 ---
@@ -25,6 +25,9 @@ it whole.
 - **The owner makes every merge and close call.** Never merge or close on your own judgement, even
   when the PR is obviously done or obviously dead. "Merge it" from the owner means **merge once every
   check is green** — wait for the slowest job (e2e is usually last), never merge on a partial run.
+- **Only the owner takes a PR out of draft.** Never mark one ready, "merge it" included: that is what
+  starts a repo's slow CI jobs, and a draft's green checks may have skipped them. Say in the write-up
+  that it is a draft. When the owner says merge, ask them to mark it ready, then wait for the full run.
 - **One PR in front of the owner at a time.** Never present the next PR until they have answered on
   the current one. Prep may run ahead; presentation never does.
 - **Never rewrite history on a PR branch.** Bring the PR's base in with a merge commit. No rebase, amend, or
@@ -42,8 +45,7 @@ it whole.
 1. List open PRs, drafts included, and fix **the queue**: every open PR, or only the numbers the
    owner passed. Record number, title, base, head repo and branch, head SHA, created date, changed
    files, and `mergeable_state`. Nothing outside the queue is touched for the rest of the sweep.
-2. **Mark every draft in the queue ready for review** (the owner asked for a review; drafts don't
-   get one from most bots). Subscribe to activity on every queued PR so CI and review events wake
+2. **Leave every draft a draft.** The sweep reviews it as it is. Subscribe to activity on every queued PR so CI and review events wake
    you.
 3. For each PR, fetch its recorded base (`origin/<base>`, usually `main`) and list the commits
    merged to that base since the PR branched that touch the same files. That list is the input to
@@ -214,7 +216,7 @@ before or with the deploy, a feature flag to set — are never buried in a bulle
 
 ## Step 7 — Act on the decision, then the next PR
 
-- **Merge**: wait until every check on the current head is green, then squash-merge with
+- **Merge**: if the PR is still a draft, ask the owner to mark it ready first. Then wait until every check on the current head is green, then squash-merge with
   `expectedHeadSha` set to the head you validated, titled `<title> (#N)` (match the repo's
   convention if it differs). A new push after the owner said "merge" resets the wait.
 - **Close**: one comment on the PR saying why (superseded by #M, obsolete because …), then close.
