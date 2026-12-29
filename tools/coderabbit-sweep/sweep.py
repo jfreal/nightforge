@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """coderabbit-sweep — deterministic implementation of the coderabbit-sweep pipeline.
 
-Finds every open PR across an owner's repos whose CodeRabbit review is missing,
-throttled, or stale against the head commit, picks the single oldest one, and
-spends the account's one available review on it.
+Finds every open PR across an owner's repos that CodeRabbit has never reviewed, picks
+the single oldest one, and spends the account's one available review on it. A PR gets one
+review: later pushes earn no other, unless a human adds a priority label.
 
 Two guards keep one busy PR from eating the whole fleet's budget: a PR whose branch
 CodeRabbit has paused waits until its head commit stops moving, and a PR whose
@@ -286,6 +286,8 @@ NEXT_REVIEW_RE = re.compile(
 )
 # SKILL step 3: the count lives INSIDE the bold.
 FINDINGS_RE = re.compile(r"\*\*Actionable comments posted:\s*(\d+)\*\*")
+# The current layout has no count: it lists each inline finding with this marker after it.
+INLINE_RE = re.compile(r"<!-- actionable-inline:")
 SHA_RE = re.compile(r"\b([0-9a-f]{40})\b")
 
 RATE_START = "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->"
@@ -315,11 +317,23 @@ def slice_between(body: str, start: str, end: str):
 
 
 def is_pass(review) -> bool:
-    """SKILL step 3, the completeness contract. Empty-bodied reviews are thread replies."""
-    body = review.get("body") or ""
-    if not body.strip():
-        return False
-    return body.startswith("**Actionable comments posted:") or "Outside diff range comments" in body
+    """SKILL step 3, the completeness contract. Empty-bodied reviews are thread replies.
+
+    Deliberately does not look at the wording. This used to require the body to start with
+    `**Actionable comments posted:`; CodeRabbit put a comment line above that and later
+    dropped it, so every review with findings read as "never reviewed" and the same PR was
+    fired at until a review came back clean (15 reviews on one PR). A thread reply is the
+    only review object that is not a review, and its body is always empty.
+    """
+    return bool((review.get("body") or "").strip())
+
+
+def findings_of(body):
+    """How many findings a review body lists, or None when it does not say."""
+    m = FINDINGS_RE.search(body or "")
+    if m:
+        return int(m.group(1))
+    return len(INLINE_RE.findall(body or "")) or None
 
 
 def parse_countdown(block: str):
@@ -360,6 +374,7 @@ class PR:
         self.author = ""
         self.labels = []
         self.priority = False          # carries one of the card's priorityLabels
+        self.label_at = None           # when it was last added; read only when needed
 
         self.bot_reviews = []
         self.passes = []
@@ -446,8 +461,7 @@ def classify(slug: str, number: int, trigger_phrase: str) -> PR:
         pr.newest_pass = newest
         pr.newest_pass_at = parse_ts(newest.get("submitted_at"))
         pr.newest_pass_sha = newest.get("commit_id") or ""
-        m = FINDINGS_RE.search(newest.get("body") or "")
-        pr.findings = int(m.group(1)) if m else None
+        pr.findings = findings_of(newest.get("body"))
 
     # -- comments (deliberately NOT bot-filtered; the trigger is human-written) -- #
     comments = gh_paginated([f"repos/{slug}/issues/{number}/comments"])
@@ -617,6 +631,10 @@ def derive_gate(prs, ledger, now) -> Gate:
     return gate
 
 
+# Why a reviewed PR is not a candidate. Shown on the board and in the report.
+REVIEWED_ONCE = "already reviewed once"
+
+
 def rank_key(cfg, now):
     """SKILL step 4: priority label, then tier, then oversize, then age.
 
@@ -646,6 +664,9 @@ def rank_candidates(prs, ledger, cfg, cooldown, paused_quiet, now):
     for pr in [p for p in prs if not p.is_complete]:
         if gave_up(ledger, pr):
             blocked.append((pr, "give-up flag set after two refusals"))
+            continue
+        if reviewed_once(ledger, pr):
+            blocked.append((pr, REVIEWED_ONCE))
             continue
         quiet_at = paused_hold(ledger, pr, paused_quiet, now)
         if quiet_at:
@@ -744,10 +765,8 @@ def save_ledger(path: Path, ledger, retention: int):
 def effective_cooldown(ledger, pr: PR, base: timedelta, cap: int):
     """SKILL step 4, the barren backoff. Return (window, streak).
 
-    A PR goes stale on every push, and the queue ranks stale PRs oldest-first — so an
-    old branch an agent keeps pushing to wins the queue every single time it goes
-    stale and can eat the whole fleet's budget while returning nothing. Each
-    consecutive review that finds nothing doubles that PR's cooldown; any review that
+    A PR gets one review (reviewed_once), so this only bites one that a human keeps
+    asking about by adding the priority label again. Each consecutive review that finds nothing doubles that PR's cooldown; any review that
     finds something resets it. `cap` bounds the doubling so a PR is delayed, never
     retired — that is what the give-up flag is for.
     """
@@ -809,6 +828,67 @@ def head_moved_at(ledger, pr: PR):
     return max(candidates) if candidates else None
 
 
+def note_reviewed(ledger, prs):
+    """Remember every PR seen reviewed, at any commit.
+
+    GitHub alone cannot be asked later: a clean review leaves only the summary comment's
+    `recent_review` block, and CodeRabbit overwrites that comment on the next push, so the
+    PR would read as never reviewed again.
+    """
+    seen = ledger.setdefault("reviewed", {})
+    for pr in prs:
+        if pr.tier == "never":
+            continue
+        sha, was = reviewed_sha(pr), seen.get(pr.key) or {}
+        at = parse_ts(was.get("at"))
+        if was.get("sha") != sha:
+            at = max((t for t in (at, pr.newest_pass_at or pr.complete_at) if t), default=None)
+        seen[pr.key] = {"sha": sha, "at": iso(at)}
+    # A fire that bought a review counts even when GitHub shows no trace of it now: a clean
+    # one is overwritten by the next push, and a second one on the same commit moves no SHA.
+    for entry in ledger.get("fired", []):
+        fired = parse_ts(entry.get("at"))
+        if fired and entry.get("outcome") == "reviewed":
+            known = seen.setdefault(f"{entry.get('repo')}#{entry.get('pr')}", {"sha": "", "at": ""})
+            at = parse_ts(known.get("at"))
+            known["at"] = iso(max(at, fired) if at else fired)
+    return seen
+
+
+def label_added_at(pr: PR):
+    """When a priority label was last put on this PR. None when it cannot be read."""
+    if pr.label_at is None:
+        try:
+            events = gh_paginated([f"repos/{pr.slug}/issues/{pr.number}/events"])
+        except (GhError, json.JSONDecodeError) as exc:
+            log(f"{pr.key}: could not read when its label was added: {exc}")
+            return None
+        times = [parse_ts(e.get("created_at")) for e in events
+                 if e.get("event") == "labeled"
+                 and ((e.get("label") or {}).get("name") or "").strip().lower() in PRIORITY_LABELS]
+        pr.label_at = max((t for t in times if t), default=None)
+    return pr.label_at
+
+
+def reviewed_once(ledger, pr: PR) -> bool:
+    """SKILL step 4: a PR gets one review. True when this one has had it.
+
+    A push used to make a reviewed PR a candidate again. Each review's findings became a
+    push, and each push earned a review, so a PR went round until a review found nothing.
+    Adding a priority label AFTER the last review asks for one more. Leaving it on does
+    not: the review that follows is newer than the label.
+    """
+    known = (ledger.get("reviewed") or {}).get(pr.key)
+    if pr.tier == "never" and not known:
+        return False
+    if not pr.priority:
+        return True
+    added = label_added_at(pr)
+    if added is None:
+        return True
+    return any(at and at >= added for at in (pr.newest_pass_at, parse_ts((known or {}).get("at"))))
+
+
 def paused_hold(ledger, pr: PR, quiet: timedelta, now):
     """SKILL step 4, the churn hold. Return the time the branch goes quiet, or None.
 
@@ -853,9 +933,8 @@ def note_yield(ledger, entry, findings, kind=None):
     counts = ledger.setdefault("barren", {})
 
     # A review OBJECT is CodeRabbit posting substance, so it always resets the streak —
-    # judge on the kind, never on the count alone. `is_pass` also accepts the
-    # `Outside diff range comments` form, whose body carries no
-    # `**Actionable comments posted: N**` header, so FINDINGS_RE leaves the count None.
+    # judge on the kind, never on the count alone. Some review layouts carry no count
+    # (`Outside diff range comments`, for one), so findings_of leaves it None.
     # Reading an unparsed count as "found nothing" would widen the cooldown of exactly
     # the PR that just proved it deserves the slot.
     if kind == "review-object" or (findings or 0) > 0:
@@ -941,8 +1020,7 @@ def evaluate_outcome(pr: PR, baseline, fired_head):
     at_fired = [r for r in fresh_passes if (r.get("commit_id") or "") == fired_head]
     if at_fired:
         r = at_fired[-1]
-        m = FINDINGS_RE.search(r.get("body") or "")
-        return "reviewed", r.get("html_url") or pr.url, "review-object", (int(m.group(1)) if m else None)
+        return "reviewed", r.get("html_url") or pr.url, "review-object", findings_of(r.get("body"))
 
     summary_moved = base_summary_at is None or (pr.summary_updated_at and pr.summary_updated_at > base_summary_at)
 
@@ -1554,7 +1632,12 @@ def main():
     # Stamp head observations before the churn hold reads them, so a head that
     # moved since the last run is known to have moved even if its commit is old.
     observe_heads(ledger, prs, now)
-    incomplete = [p for p in prs if not p.is_complete]
+    note_reviewed(ledger, prs)
+    if not truncated:
+        # Forget closed PRs. Judged on the search, not on `prs`: a PR that failed to
+        # classify this run, or is a draft again, is still open and still reviewed.
+        still_open = {f"{r['repository']['nameWithOwner']}#{r['number']}" for r in rows}
+        ledger["reviewed"] = {k: v for k, v in ledger["reviewed"].items() if k in still_open}
     candidates, blocked = rank_candidates(prs, ledger, cfg, cooldown, paused_quiet, now)
 
     # --only narrows the queue to one PR. It overrides the RANKING, never a guard —
@@ -1573,6 +1656,9 @@ def main():
                 why = "already covers its head"
             elif gave_up(ledger, named):
                 why = "carries the give-up flag"
+            elif reviewed_once(ledger, named):
+                why = (f"{REVIEWED_ONCE}; add a priority label to ask for one more "
+                       f"(take it off first if it is already on)")
             elif paused_hold(ledger, named, paused_quiet, now):
                 why = "paused branch, still churning"
             elif in_cooldown(ledger, named, cooldown, now, cfg["barrenBackoffMax"])[0]:
@@ -1588,8 +1674,9 @@ def main():
             f"{', '.join(sorted(cfg['priorityLabels']))}")
     # A priority label that a guard is sitting on looks, to the human who applied it,
     # exactly like a label the sweep ignored. Say which guard holds it.
+    # Not for a PR whose label already bought its review: nothing is being held back.
     for pr, why in blocked:
-        if pr.priority:
+        if pr.priority and why != REVIEWED_ONCE:
             problems.append(f"priority PR {pr.key} held back — {why}")
             log(f"priority PR {pr.key} held back — {why}")
 
@@ -1609,19 +1696,20 @@ def main():
     elif not candidates:
         if only_reason:
             decision["reason"] = only_reason
-        elif incomplete:
+        elif any(why != REVIEWED_ONCE for _, why in blocked):
             # Name the guard that actually did it. A blanket "in cooldown" here sends a
             # human to the ledger to explain a hold the ledger knows nothing about.
             held = sum(1 for _, why in blocked if why.startswith("CodeRabbit paused"))
-            if held == len(blocked):
+            waiting = sum(1 for _, why in blocked if why != REVIEWED_ONCE)
+            if held == waiting:
                 decision["reason"] = "every candidate is on a paused branch still churning"
             elif held:
                 decision["reason"] = (f"no candidate free — {held} churning on a paused "
-                                      f"branch, {len(blocked) - held} in cooldown or gave up")
+                                      f"branch, {waiting - held} in cooldown or gave up")
             else:
                 decision["reason"] = "every candidate is in cooldown or gave up"
         else:
-            decision["reason"] = "queue empty — every PR covers head"
+            decision["reason"] = "queue empty — every PR has had its review"
         decision["note"] = decision["reason"].capitalize() + "."
         log(f"no fire: {decision['reason']}")
     else:
@@ -1653,6 +1741,7 @@ def main():
                 # opened during the run waits a whole tick behind an older unlabelled
                 # one — the exact delay the label exists to prevent.
                 observe_heads(ledger, prs, now_utc())
+                note_reviewed(ledger, prs)
                 fresh_c, fresh_b = rank_candidates(prs, ledger, cfg, cooldown,
                                                    paused_quiet, now_utc())
                 if args.only:
@@ -1706,6 +1795,10 @@ def main():
         elif target.is_complete:
             decision["reason"] = (f"{target.key} was reviewed at {target.short_head} "
                                   f"during the run — nothing fired")
+            decision["note"] = decision["reason"].capitalize() + "."
+            log(decision["reason"])
+        elif reviewed_once(ledger, target):
+            decision["reason"] = f"{target.key} was reviewed during the run — nothing fired"
             decision["note"] = decision["reason"].capitalize() + "."
             log(decision["reason"])
         elif moved_into_hold:
@@ -1793,6 +1886,7 @@ def main():
 
         for pr, why in blocked:
             vlog(f"held back {pr.key}: {why}")
+        note_reviewed(ledger, prs)       # the review this run just bought
 
     # ---- audit: one sweep verdict per incomplete PR ----------------------- #
     # The board and the run log both read this, so a human can see why every

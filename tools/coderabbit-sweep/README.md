@@ -5,8 +5,11 @@ constraints, no model in the loop — so a run costs API calls instead of ~20k t
 
 CodeRabbit enforces one review per hour, account-wide. PRs that land while the allowance is spent
 get a *Review limit reached* comment and nothing ever retries them. This is that retry: it finds
-the starved PRs, picks one — a PR you labelled `coderabbit-priority` if there is one, the
-oldest never-reviewed PR otherwise — and spends the one available review on it.
+the PRs that never got a review, picks one — a PR you labelled `coderabbit-priority` if there is
+one, the oldest otherwise — and spends the one available review on it.
+
+**A PR gets one review.** Later pushes earn no other. To ask for one more, add the
+`coderabbit-priority` label after the review (take it off and put it back if it is already on).
 
 ## Set it up
 
@@ -145,7 +148,7 @@ folder, so the script inherits the ledger the skill was already keeping:
 | `board.html` | **The deliverable.** One dense table: every unmerged PR, its coverage state, whether a throttle notice sits on its current head, and the sweep's verdict on it this run — `fired now`, `#N in queue`, `held` (gate closed), `in cooldown`, `give-up`. The header self-reports staleness: more than 40 quiet minutes on a 15-minute tick paints a red warning that the scheduled task has stopped. Open it with `file://`, or serve the folder. |
 | `runs.html` | Run log — one row per run, newest first, linked from the board footnote. Each row expands to the full audit: every candidate considered, why it was not fired, and any problems the run hit. |
 | `runs.json` | Data behind the run log. Last 500 runs. |
-| `ledger.json` | Memory between runs: `throttledUntil`, the retained `fired` entries (`retention`, 40 by default), the `barren` streaks, `refusals`, `gaveUp`, `heads`, `lastRun`. |
+| `ledger.json` | Memory between runs: `throttledUntil`, the retained `fired` entries (`retention`, 40 by default), the `barren` streaks, `refusals`, `gaveUp`, `heads`, `reviewed`, `lastRun`. |
 | `<reportsDir>/<YYYY-MM-DD>.md` | Text audit trail, one block appended per run. `reportsDir` defaults to `reports`. |
 
 The board and run log are plain self-contained HTML files. They are not published anywhere — link
@@ -193,9 +196,13 @@ Each of these is a rule from the SKILL, implemented rather than remembered:
   is otherwise invisible — classified in full, not scanned for blocks.
 - **A re-scan immediately before firing**, with the gate re-derived from it.
 - **The completeness contract**: a pass at head **OR** a `recent_review` block naming head. Not
-  both. A review object counts as a pass only when its body is non-empty and either starts with
-  `**Actionable comments posted:` or contains `Outside diff range comments` — empty-bodied reviews
-  are CodeRabbit replying to a thread, and PRs carry them at head in quantity.
+  both. A review object counts as a pass when its body is non-empty, whatever it says: empty-bodied
+  reviews are CodeRabbit replying to a thread, and PRs carry them at head in quantity. The wording
+  is never tested, because CodeRabbit changes it.
+- **One review per PR.** A PR reviewed at any commit is no longer a candidate, however much is
+  pushed later. The ledger's `reviewed` map remembers it, because CodeRabbit overwrites the only
+  trace of a clean review on the next push. A priority label added after the last review buys one
+  more; a label left on does not buy another.
 - **Both rate-limit wordings, with the unit captured**, and the size refusal (`Too many files!`,
   no countdown) told apart from a throttle.
 - **`--paginate` everywhere**, with concatenated JSON arrays decoded properly and a zero-byte
@@ -207,9 +214,7 @@ Each of these is a rule from the SKILL, implemented rather than remembered:
   block — the PR waits only until its head has been unchanged for `pausedQuietMinutes`. The head's
   age is the newer of its committer date and when the sweep first saw that SHA on that PR, so a
   rebase or force-push of an old commit reads as the push it is, not as a branch gone quiet.
-- **A barren backoff.** A PR goes stale on every push and stale PRs rank oldest-first, so an old
-  branch someone keeps pushing to wins the queue every time and can eat the fleet's whole budget
-  while returning nothing. Each consecutive review that finds nothing doubles that PR's cooldown,
+- **A barren backoff**, for a PR someone keeps asking about by adding the label again. Each consecutive review that finds nothing doubles that PR's cooldown,
   up to `barrenBackoffMax`; any review that finds something resets it. The streak lives outside
   `fired` for the reason refusals do — a trimmed ledger would reset it forever.
 - **Zero findings is a number, not a blank.** CodeRabbit posts a review object only when it has
@@ -234,3 +239,9 @@ Each of these is a rule from the SKILL, implemented rather than remembered:
 ## Requirements
 
 `gh` authenticated (`gh auth status`), Python 3.9+. No third-party packages.
+
+## Tests
+
+```bash
+python -m unittest test_sweep.py
+```
