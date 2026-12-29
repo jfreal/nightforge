@@ -635,18 +635,22 @@ def derive_gate(prs, ledger, now) -> Gate:
 REVIEWED_ONCE = "already reviewed once"
 
 
-def rank_key(cfg, now):
+def rank_key(cfg, now, ledger):
     """SKILL step 4: priority label, then tier, then oversize, then age.
 
     A human labelling a PR is saying "this one, now" — the sweep has no better signal
     than that, so it sits above everything the sweep infers for itself. The order
     *within* each group is unchanged, so an oversize or stale priority PR still loses
     to a smaller, never-reviewed one that carries the same label.
+
+    A PR the ledger remembers as reviewed ranks as stale even when GitHub shows no trace
+    of it now: CodeRabbit overwrites the only evidence of a clean review.
     """
     tier_rank = {"never": 0, "stale": 1, "current": 2}
+    known = ledger.get("reviewed") or {}
     return lambda p: (
         0 if p.priority else 1,
-        tier_rank[p.tier],
+        tier_rank["stale" if p.tier == "never" and p.key in known else p.tier],
         1 if p.changed_files > cfg["oversizeFiles"] else 0,
         p.created_at or now,
     )
@@ -681,7 +685,7 @@ def rank_candidates(prs, ledger, cfg, cooldown, paused_quiet, now):
             blocked.append((pr, why))
             continue
         candidates.append(pr)
-    candidates.sort(key=rank_key(cfg, now))
+    candidates.sort(key=rank_key(cfg, now, ledger))
     return candidates, blocked
 
 
@@ -828,6 +832,24 @@ def head_moved_at(ledger, pr: PR):
     return max(candidates) if candidates else None
 
 
+def clean_finished_at(slug: str, sha: str):
+    """When a clean review of `sha` finished: CodeRabbit's own check run. None if unreadable.
+
+    The summary comment is all a clean review leaves on the PR, and its `updated_at` moves on
+    every edit, hours after the review in practice. Dating the review by it can put it after a
+    label that was added later, and that label is then never answered.
+    """
+    try:
+        # filter=all: a later "skipped" run on the same commit would hide the finished one.
+        runs = gh_json(["api", f"repos/{slug}/commits/{sha}/check-runs?filter=all&per_page=100"])["check_runs"]
+    except (GhError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        vlog(f"check-run lookup failed for {slug}@{sha[:8]}: {exc}")
+        return None
+    done = [parse_ts(r.get("completed_at")) for r in runs
+            if f"{(r.get('app') or {}).get('slug')}[bot]" == BOT and r.get("conclusion") == "success"]
+    return max((t for t in done if t), default=None)
+
+
 def note_reviewed(ledger, prs):
     """Remember every PR seen reviewed, at any commit.
 
@@ -840,10 +862,17 @@ def note_reviewed(ledger, prs):
         if pr.tier == "never":
             continue
         sha, was = reviewed_sha(pr), seen.get(pr.key) or {}
-        at = parse_ts(was.get("at"))
-        if was.get("sha") != sha:
-            at = max((t for t in (at, pr.newest_pass_at, pr.complete_at) if t), default=None)
-        seen[pr.key] = {"sha": sha, "at": iso(at)}
+        if was.get("sha") == sha:
+            continue                      # dated once per commit; see clean_finished_at for why
+        at, done = parse_ts(was.get("at")), pr.complete_at
+        if pr.complete_kind == "summary-comment":
+            done = clean_finished_at(pr.slug, sha) or done
+        done = max((t for t in (done, pr.newest_pass_at) if t), default=None)
+        if pr.tier == "stale" and was.get("sha") and at and not (done and done > at):
+            # What is still visible is older than what the ledger holds: the newer review was
+            # clean and its trace is gone. Keep its commit, or that commit is fired at again.
+            continue
+        seen[pr.key] = {"sha": sha, "at": iso(max((t for t in (at, done) if t), default=None))}
     # A fire that bought a review counts even when GitHub shows no trace of it now: a clean
     # one is overwritten by the next push, and a second one on the same commit moves no SHA.
     for entry in ledger.get("fired", []):
@@ -863,9 +892,11 @@ def label_added_at(pr: PR):
         except (GhError, json.JSONDecodeError) as exc:
             log(f"{pr.key}: could not read when its label was added: {exc}")
             return None
+        # Only labels still on the PR: one that was added and taken off again asks for nothing.
+        asking = {name.strip().lower() for name in pr.labels} & PRIORITY_LABELS
         times = [parse_ts(e.get("created_at")) for e in events
                  if e.get("event") == "labeled"
-                 and ((e.get("label") or {}).get("name") or "").strip().lower() in PRIORITY_LABELS]
+                 and ((e.get("label") or {}).get("name") or "").strip().lower() in asking]
         pr.label_at = max((t for t in times if t), default=None)
     return pr.label_at
 
@@ -883,6 +914,8 @@ def reviewed_once(ledger, pr: PR) -> bool:
         return False
     if not pr.priority:
         return True
+    if pr.head and (known or {}).get("sha") == pr.head:
+        return True                       # this very commit was reviewed; a label cannot repeat it
     added = label_added_at(pr)
     if added is None:
         return True
@@ -1159,7 +1192,7 @@ def render_board(cfg, prs, drafts, ledger, gate, gated, decision, now, run_log_h
     # row and the sweep's pick never disagree about what comes next. The one deviation
     # is deliberate: a PR that already covers its head cannot be fired at, so its label
     # does not lift it above the PRs that can.
-    rank = rank_key(cfg, now)
+    rank = rank_key(cfg, now, ledger)
     unmerged.sort(key=lambda p: rank(p) if not p.is_complete else (1, 2) + rank(p)[2:])
 
     n_never = sum(1 for p in unmerged if p.tier == "never")
@@ -1767,6 +1800,7 @@ def main():
         try:
             target = classify(target.slug, target.number, trigger)
             prs = [target if p.key == target.key else p for p in prs]
+            note_reviewed(ledger, prs)   # a clean first review can land, and be pushed past, mid-run
             target_moved = target.head != stale_head
             if target_moved:
                 observe_heads(ledger, prs, now_utc())

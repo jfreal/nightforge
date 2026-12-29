@@ -428,7 +428,9 @@ Report give-ups so a human can look at them.
 was pushed since. Re-reviewing after a push turns each review's findings into the next push and the
 next review. Remember reviewed PRs in the ledger as `reviewed: {"<slug>#<n>": {"sha", "at"}}`: the
 `recent_review` block of a clean pass is overwritten on the next push, and the PR would read as never
-reviewed again. Drop entries for PRs that are no longer open.
+reviewed again. Drop entries for PRs that are no longer open. Date a clean pass by the `completed_at`
+of CodeRabbit's successful check run on that commit, not by the summary comment's `updated_at`,
+which moves on every later edit and can land after a label that was added since.
 
 **A human can ask for one more** by adding a priority label *after* the last review (compare the
 `labeled` event's `created_at`). It takes effect once the head is a commit no review covers: a PR

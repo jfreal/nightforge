@@ -33,9 +33,10 @@ def classify(reviews=(), comments=(), labels=()):
         return sweep.classify("o/r", 1, "@coderabbitai full review")
 
 
-def rank(pr, ledger=None):
+def rank(pr, ledger=None, checks=()):
     ledger = {"fired": []} if ledger is None else ledger
-    sweep.note_reviewed(ledger, [pr])
+    with mock.patch.object(sweep, "gh_json", lambda args: {"check_runs": list(checks)}):
+        sweep.note_reviewed(ledger, [pr])
     with mock.patch.object(sweep, "commit_date", lambda *a: ago(600)):
         return sweep.rank_candidates([pr], ledger, CFG, timedelta(minutes=90), timedelta(minutes=120), NOW)
 
@@ -120,6 +121,37 @@ class Once(unittest.TestCase):
         pr = self.labelled(classify([review(LAYOUT, HEAD)], labels=["coderabbit-priority"]), ago(100))
         self.assertEqual(rank(pr), ([], []))
 
+    def test_a_label_never_repeats_a_commit_whose_clean_review_was_overwritten(self):
+        clean = {"user": {"login": sweep.BOT}, "created_at": sweep.iso(ago(500)), "updated_at": sweep.iso(ago(400)),
+                 "body": f"{sweep.RECENT_START} {HEAD} {sweep.RECENT_END}"}
+        # With and without an older review object that is still visible.
+        for old in ([], [review(LAYOUT, OLD, ago(450))]):
+            ledger = {"fired": []}
+            rank(classify(old, [clean]), ledger)
+            gone = classify(old, [{**clean, "body": "skip review by coderabbit.ai"}], ["coderabbit-priority"])
+            self.assertNotEqual(gone.tier, "current")
+            self.assertEqual(rank(self.labelled(gone, ago(100)), ledger)[0], [])
+            self.assertEqual(ledger["reviewed"]["o/r#1"]["sha"], HEAD)
+
+    def test_an_edited_summary_does_not_date_the_clean_review_after_the_label(self):
+        # Reviewed clean 400 min ago, labelled 300 ago, summary comment edited 200 ago by a push.
+        edited = {"user": {"login": sweep.BOT}, "created_at": sweep.iso(ago(500)), "updated_at": sweep.iso(ago(200)),
+                  "body": f"{sweep.RECENT_START} {OLD} {sweep.RECENT_END}"}
+        checks = [{"app": {"slug": "coderabbitai"}, "conclusion": c, "completed_at": sweep.iso(at)}
+                  for c, at in (("skipped", ago(200)), ("success", ago(400)))]
+        checks.append({"app": {"slug": "github-actions"}, "conclusion": "success", "completed_at": sweep.iso(ago(100))})
+        for label_at, asks in ((ago(300), True), (ago(450), False)):
+            pr = self.labelled(classify(comments=[edited], labels=["coderabbit-priority"]), label_at)
+            self.assertEqual(bool(rank(pr, checks=checks)[0]), asks)
+
+    def test_a_remembered_review_ranks_behind_a_never_reviewed_pr(self):
+        seen, new = (self.labelled(classify(labels=["coderabbit-priority"]), ago(100)) for _ in range(2))
+        new.key, new.number, new.created_at = "o/r#2", 2, ago(600)      # younger than `seen`
+        ledger = {"fired": [], "reviewed": {seen.key: {"sha": OLD, "at": sweep.iso(ago(400))}}}
+        with mock.patch.object(sweep, "commit_date", lambda *a: ago(600)):
+            got = sweep.rank_candidates([seen, new], ledger, CFG, timedelta(minutes=90), timedelta(minutes=120), NOW)
+        self.assertEqual(got[0], [new, seen])
+
     def test_a_review_the_sweep_bought_counts_with_no_trace_left_on_github(self):
         ledger = {"fired": [{"repo": "o/r", "pr": 1, "at": sweep.iso(ago(200)), "outcome": "reviewed"}]}
         self.assertEqual(rank(classify(), ledger)[0], [])
@@ -135,6 +167,14 @@ class Once(unittest.TestCase):
                   for n, at in (("coderabbit-priority", ago(50)), ("coderabbit-priority", ago(20)), ("bug", ago(5)))]
         with mock.patch.object(sweep, "gh_paginated", lambda args: events):
             self.assertEqual(sweep.label_added_at(pr), ago(20))
+
+    def test_a_label_taken_off_again_asks_for_nothing(self):
+        pr = classify([review(LAYOUT, OLD, ago(200))], labels=["coderabbit-priority"])
+        events = [{"event": "labeled", "label": {"name": n}, "created_at": sweep.iso(at)}
+                  for n, at in (("coderabbit-priority", ago(250)), ("urgent", ago(100)))]
+        with mock.patch.object(sweep, "PRIORITY_LABELS", {"coderabbit-priority", "urgent"}), \
+                mock.patch.object(sweep, "gh_paginated", lambda args: events):
+            self.assertEqual(rank(pr)[0], [])
 
     def test_unreadable_label_history_asks_for_nothing(self):
         pr = classify([review(LAYOUT, OLD)], labels=["coderabbit-priority"])
