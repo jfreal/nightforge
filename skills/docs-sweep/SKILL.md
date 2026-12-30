@@ -1,10 +1,10 @@
 ---
 name: docs-sweep
-description: Weekly unattended docs sweep. Discover every local repo that uses sync-docs (a .claude/sync-docs/config.json for the shared skill, or a legacy repo-local port), run its audit, and where docs drifted run its fix scope in an isolated worktree and open a PR, ready for review. The scheduled task supplies a roster card; this file supplies everything else. Use when running or editing the docs-sweep scheduled task.
+description: Weekly unattended docs sweep. Discover every local repo that uses sync-docs (a .claude/sync-docs/config.json for the shared skill, or a legacy repo-local port), run its audit, and where docs drifted run its fix scope in an isolated worktree and open a draft PR. The scheduled task supplies a roster card; this file supplies everything else. Use when running or editing the docs-sweep scheduled task.
 ---
 
 Sweep every repo that keeps its docs honest with `sync-docs`: run each repo's audit, and where the
-docs drifted, run its fix in an isolated worktree and open a PR, ready for review, for the user to read. Runs unattended, on a weekly schedule, with **no memory of prior runs** — dedup is
+docs drifted, run its fix in an isolated worktree and open a draft PR for the user to read. Runs unattended, on a weekly schedule, with **no memory of prior runs** — dedup is
 against the trackers, not a ledger.
 
 This file is the pipeline. It is repo-agnostic. **How to audit and fix a repo comes from that repo:**
@@ -16,7 +16,8 @@ card. If you do not, stop and say so.
 
 ## Hard constraints — every repo, no exceptions
 
-- **Never push to a default branch. Never merge a PR.** Output is PRs opened ready for review, never drafts.
+- **Never push to a default branch. Never merge a PR.** Output is draft PRs. **Never mark one
+  ready**: only the owner does that, because it starts a repo's slow CI jobs.
 - **Never build, test, commit, or `checkout` in a main checkout.** It may be dirty or on someone
   else's branch. `git fetch` there is fine; all write work happens in a worktree (step 3).
 - **sync-docs defines the write set.** For a config repo that is the shared skill's "Write set"
@@ -77,6 +78,18 @@ gh pr list --repo <slug> --state open --search "head:<branch prefix>"
 An open sweep PR means last week's fix is still unreviewed. Do not stack a second PR on top of it —
 skip the repo and report "previous sweep PR still open: #<n>". Reworking an unreviewed PR belongs to
 the user, not the sweep.
+
+A refused `--draft` (step 4) leaves a pushed branch with no PR, which that search cannot see. So also
+list the pushed sweep branches, and look each one up:
+
+```
+git ls-remote --heads origin "refs/heads/<branch prefix>*"
+gh pr list --repo <slug> --state all --head <branch>
+```
+
+A branch with no PR in any state is a sweep still in flight: skip the repo and report "previous sweep
+branch has no PR: <branch>", so the owner can open the PR or delete the branch. A branch whose PR was
+merged or closed does not count.
 
 ## Step 2 — Freshness
 
@@ -140,11 +153,12 @@ Two related traps:
   Leave the entry byte-for-byte alone, stale `sources` included. Zeroing it out to tidy up destroys
   the evidence a human needs to decide what the key became.
 
-Commit once — `docs: weekly sync-docs sweep <YYYY-MM-DD>` — push the branch, and open the PR **ready for review**. Never pass
-`--draft`: a global hook on the owner's machine refuses draft PRs.
+Commit once — `docs: weekly sync-docs sweep <YYYY-MM-DD>` — push the branch, and open the PR **as a
+draft**. If a hook on the machine refuses `--draft`, don't open it ready instead: leave the branch pushed and
+report the hook, so the owner can remove it.
 
 ```
-gh pr create --repo <slug> --base <default branch> --title "docs: weekly sync-docs sweep <YYYY-MM-DD>" --body "..."
+gh pr create --draft --repo <slug> --base <default branch> --title "docs: weekly sync-docs sweep <YYYY-MM-DD>" --body "..."
 ```
 
 PR body: the audit findings that triggered the fix (per finding: the doc key, the page, and what
@@ -174,6 +188,8 @@ One report for the whole run, to the card's report path if it names one, and sum
 
 - the roster: swept, skipped (with reason), failed (with the error)
 - per repo: clean in one line, or the PR opened with number and link
+- **branches pushed with no PR** because a hook refused `--draft`: the repo, the branch, and the hook's
+  message
 - **PRs marked UNMONITORED, with the one-line reason — unattended runs: every PR the run opened;
   attended runs: only the PRs that were not the monitored newest one** — see below
 - drift found but not fixed: over the cap, or flagged-not-fixed findings a human must decide

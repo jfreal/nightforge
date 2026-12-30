@@ -363,7 +363,7 @@ The weekly counterpart to `sync-docs` (below): where sync-docs keeps *one* repo'
 you remember to run it, `docs-sweep` runs it for you, across every repo that has it. It discovers
 each local repo carrying a `.claude/sync-docs/config.json` (or, until it migrates, an old repo-local
 `.claude/skills/sync-docs/` port), runs that repo's audit in a fresh worktree off the default branch,
-and where the docs drifted, runs the fix scope and opens a **PR, ready for review**. Clean repos get one line in the report; nothing is pushed to a
+and where the docs drifted, runs the fix scope and opens a **draft PR**. Clean repos get one line in the report; nothing is pushed to a
 default branch and nothing is merged.
 
 The split mirrors error-sweep, one level up: the pipeline is identical everywhere, and the per-repo
@@ -480,7 +480,7 @@ comments and red-main runs, and counts a class only once it has happened at leas
 gets fixed at the highest rung that works: one source of truth, then types, then a lint or CI
 check whose error names what to use instead, then a test, with docs as the last resort. Every new
 check is proven to fail on a real past commit that had the bug and pass on the fix, and that proof
-goes in the PR body. One small, ready-for-review PR per weed. It never merges, and opens fewer PRs
+goes in the PR body. One small draft PR per weed. It never merges, and opens fewer PRs
 rather than inventing a weed. User-invokable: `/nightforge:codebase-gardening`.
 
 ### Install
@@ -506,8 +506,8 @@ Comes with the plugin (see [Install](#install)).
 
 ## `pr-sweep`
 
-Walks a repo's open PRs with you, one at a time, until each is merged, closed, or held. For every PR it marks
-drafts ready, checks the PR is still needed against current main (did main already do this? does
+Walks a repo's open PRs with you, one at a time, until each is merged, closed, or held. For every PR (drafts stay
+drafts until you mark them ready) it checks the PR is still needed against current main (did main already do this? does
 another open PR overlap it? for a bug fix, does the bug even reproduce without the fix?), merges
 main in, runs a code review, verifies every finding against the code, fixes what holds up,
 validates, and runs the repo's verification skill to drive the fix through the real app. Then it
@@ -573,7 +573,7 @@ Comes with the plugin (see [Install](#install)). Needs Python 3.9+, and the Open
 Search Console data (without it, it only makes corrections). Give each repo a
 `.claude/internal-links/config.json`; the fields are in
 [SKILL.md](skills/internal-links/SKILL.md#config). Run `/nightforge:internal-links` to audit,
-`/nightforge:internal-links fix` to open the PR.
+`/nightforge:internal-links fix` to open a draft PR.
 
 ## `unslop`
 
