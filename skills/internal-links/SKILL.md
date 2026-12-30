@@ -121,7 +121,9 @@ a forced link. Prefer fewer. Dropping a weak candidate costs nothing.
 ## Fix
 
 1. **One PR at a time.** List open PRs whose head starts with `links/`. If there is one, stop and
-   report it.
+   report it. Do the same for a pushed `links/` branch with no PR in any state (a hook refused
+   `--draft` last time): check `git ls-remote --heads origin "refs/heads/links/*"`, then
+   `gh pr list --state all --head <branch>` for each.
 2. Branch `links/<YYYY-MM-DD>` from a fresh default branch, in a worktree when unattended.
 3. Edit the page sources, never built HTML. The only edits allowed are: wrapping existing words in a
    link, changing a link's address, adding pages to an existing related-pages list, and the log.

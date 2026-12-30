@@ -79,6 +79,18 @@ An open sweep PR means last week's fix is still unreviewed. Do not stack a secon
 skip the repo and report "previous sweep PR still open: #<n>". Reworking an unreviewed PR belongs to
 the user, not the sweep.
 
+A refused `--draft` (step 4) leaves a pushed branch with no PR, which that search cannot see. So also
+list the pushed sweep branches, and look each one up:
+
+```
+git ls-remote --heads origin "refs/heads/<branch prefix>*"
+gh pr list --repo <slug> --state all --head <branch>
+```
+
+A branch with no PR in any state is a sweep still in flight: skip the repo and report "previous sweep
+branch has no PR: <branch>", so the owner can open the PR or delete the branch. A branch whose PR was
+merged or closed does not count.
+
 ## Step 2 — Freshness
 
 In the main checkout: `git fetch origin` only. Then create the worktree off the fresh remote ref:
@@ -176,6 +188,8 @@ One report for the whole run, to the card's report path if it names one, and sum
 
 - the roster: swept, skipped (with reason), failed (with the error)
 - per repo: clean in one line, or the PR opened with number and link
+- **branches pushed with no PR** because a hook refused `--draft`: the repo, the branch, and the hook's
+  message
 - **PRs marked UNMONITORED, with the one-line reason — unattended runs: every PR the run opened;
   attended runs: only the PRs that were not the monitored newest one** — see below
 - drift found but not fixed: over the cap, or flagged-not-fixed findings a human must decide
