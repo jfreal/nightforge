@@ -633,6 +633,9 @@ def derive_gate(prs, ledger, now) -> Gate:
 
 # Why a reviewed PR is not a candidate. Shown on the board and in the report.
 REVIEWED_ONCE = "already reviewed once"
+LABEL_UNREAD = "could not read when its priority label was added"
+REVIEW_UNDATED = "could not read when its last review finished"
+UNREAD = (LABEL_UNREAD, REVIEW_UNDATED)
 
 
 def rank_key(cfg, now, ledger):
@@ -669,8 +672,9 @@ def rank_candidates(prs, ledger, cfg, cooldown, paused_quiet, now):
         if gave_up(ledger, pr):
             blocked.append((pr, "give-up flag set after two refusals"))
             continue
-        if reviewed_once(ledger, pr):
-            blocked.append((pr, REVIEWED_ONCE))
+        why = review_hold(ledger, pr)
+        if why:
+            blocked.append((pr, why))
             continue
         quiet_at = paused_hold(ledger, pr, paused_quiet, now)
         if quiet_at:
@@ -769,7 +773,7 @@ def save_ledger(path: Path, ledger, retention: int):
 def effective_cooldown(ledger, pr: PR, base: timedelta, cap: int):
     """SKILL step 4, the barren backoff. Return (window, streak).
 
-    A PR gets one review (reviewed_once), so this only bites one that a human keeps
+    A PR gets one review (review_hold), so this only bites one that a human keeps
     asking about by adding the priority label again. Each consecutive review that finds nothing doubles that PR's cooldown; any review that
     finds something resets it. `cap` bounds the doubling so a PR is delayed, never
     retired — that is what the give-up flag is for.
@@ -833,7 +837,8 @@ def head_moved_at(ledger, pr: PR):
 
 
 def clean_finished_at(slug: str, sha: str):
-    """When a clean review of `sha` finished: CodeRabbit's own check run. None if unreadable.
+    """When a clean review of `sha` finished: CodeRabbit's own check run. None if it has none.
+    Raises GhError when it cannot be read.
 
     The summary comment is all a clean review leaves on the PR, and its `updated_at` moves on
     every edit, hours after the review in practice. Dating the review by it can put it after a
@@ -842,56 +847,62 @@ def clean_finished_at(slug: str, sha: str):
     try:
         # filter=all: a later "skipped" run on the same commit would hide the finished one.
         runs = gh_json(["api", f"repos/{slug}/commits/{sha}/check-runs?filter=all&per_page=100"])["check_runs"]
-    except (GhError, json.JSONDecodeError, KeyError, TypeError) as exc:
-        vlog(f"check-run lookup failed for {slug}@{sha[:8]}: {exc}")
-        return None
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise GhError(f"unexpected check-runs answer: {exc}") from exc
     done = [parse_ts(r.get("completed_at")) for r in runs
             if f"{(r.get('app') or {}).get('slug')}[bot]" == BOT and r.get("conclusion") == "success"]
     return max((t for t in done if t), default=None)
 
 
 def note_reviewed(ledger, prs):
-    """Remember every PR seen reviewed, at any commit.
+    """Remember every commit of every PR seen reviewed, and when: {key: {sha: at}}.
 
     GitHub alone cannot be asked later: a clean review leaves only the summary comment's
     `recent_review` block, and CodeRabbit overwrites that comment on the next push, so the
-    PR would read as never reviewed again.
+    PR would read as never reviewed again. An `at` of "" is a clean review whose time could
+    not be read; every later run tries again.
     """
     seen = ledger.setdefault("reviewed", {})
+
+    def note(key, sha, at):
+        known = seen.setdefault(key, {})
+        known[sha] = iso(max((t for t in (at, parse_ts(known.get(sha))) if t), default=None))
+
     for pr in prs:
-        if pr.tier == "never":
-            continue
-        sha, was = reviewed_sha(pr), seen.get(pr.key) or {}
-        if was.get("sha") == sha:
-            continue                      # dated once per commit; see clean_finished_at for why
-        at, done = parse_ts(was.get("at")), pr.complete_at
-        if pr.complete_kind == "summary-comment":
-            done = clean_finished_at(pr.slug, sha) or done
-        done = max((t for t in (done, pr.newest_pass_at) if t), default=None)
-        if pr.tier == "stale" and was.get("sha") and at and not (done and done > at):
-            # What is still visible is older than what the ledger holds: the newer review was
-            # clean and its trace is gone. Keep its commit, or that commit is fired at again.
-            continue
-        seen[pr.key] = {"sha": sha, "at": iso(max((t for t in (at, done) if t), default=None))}
+        if pr.newest_pass_sha:
+            note(pr.key, pr.newest_pass_sha, pr.newest_pass_at)
+        # Read the summary even with a review object on the PR: the object can be the older one.
+        known = seen.get(pr.key) or {}
+        clean = [sha for sha in pr.recent_review_shas[-1:] if sha not in known]
+        for sha in clean + [sha for sha, at in known.items() if sha and not at]:
+            try:
+                # Dated once per commit: `updated_at` moves on every edit of the summary.
+                note(pr.key, sha, clean_finished_at(pr.slug, sha) or pr.summary_updated_at)
+            except GhError as exc:
+                log(f"{pr.key}: {REVIEW_UNDATED} ({sha[:8]}): {exc}")
+                note(pr.key, sha, None)
     # A fire that bought a review counts even when GitHub shows no trace of it now: a clean
     # one is overwritten by the next push, and a second one on the same commit moves no SHA.
+    # So its time goes under "", which is no commit's.
     for entry in ledger.get("fired", []):
         fired = parse_ts(entry.get("at"))
         if fired and entry.get("outcome") == "reviewed":
-            known = seen.setdefault(f"{entry.get('repo')}#{entry.get('pr')}", {"sha": "", "at": ""})
-            at = parse_ts(known.get("at"))
-            known["at"] = iso(max(at, fired) if at else fired)
+            key = f"{entry.get('repo')}#{entry.get('pr')}"
+            note(key, "", fired)
+            head = (entry.get("baseline") or {}).get("head")
+            if head and head not in seen[key]:
+                note(key, head, fired)
     return seen
 
 
 def label_added_at(pr: PR):
-    """When a priority label was last put on this PR. None when it cannot be read."""
+    """When a priority label was last put on this PR. None when no event says so.
+    Raises GhError when the events cannot be read."""
     if pr.label_at is None:
         try:
             events = gh_paginated([f"repos/{pr.slug}/issues/{pr.number}/events"])
-        except (GhError, json.JSONDecodeError) as exc:
-            log(f"{pr.key}: could not read when its label was added: {exc}")
-            return None
+        except json.JSONDecodeError as exc:
+            raise GhError(f"unexpected events answer: {exc}") from exc
         # Only labels still on the PR: one that was added and taken off again asks for nothing.
         asking = {name.strip().lower() for name in pr.labels} & PRIORITY_LABELS
         times = [parse_ts(e.get("created_at")) for e in events
@@ -901,25 +912,28 @@ def label_added_at(pr: PR):
     return pr.label_at
 
 
-def reviewed_once(ledger, pr: PR) -> bool:
-    """SKILL step 4: a PR gets one review. True when this one has had it.
+def review_hold(ledger, pr: PR) -> str:
+    """SKILL step 4: a PR gets one review. Why this one gets no more, or "" when it may.
 
     A push used to make a reviewed PR a candidate again. Each review's findings became a
     push, and each push earned a review, so a PR went round until a review found nothing.
     Adding a priority label AFTER the last review asks for one more. Leaving it on does
     not: the review that follows is newer than the label.
     """
-    known = (ledger.get("reviewed") or {}).get(pr.key)
+    known = (ledger.get("reviewed") or {}).get(pr.key) or {}
     if pr.tier == "never" and not known:
-        return False
-    if not pr.priority:
-        return True
-    if pr.head and (known or {}).get("sha") == pr.head:
-        return True                       # this very commit was reviewed; a label cannot repeat it
-    added = label_added_at(pr)
-    if added is None:
-        return True
-    return any(at and at >= added for at in (pr.newest_pass_at, parse_ts((known or {}).get("at"))))
+        return ""
+    if not pr.priority or pr.head in known:
+        return REVIEWED_ONCE              # a label cannot repeat a commit that was reviewed
+    try:
+        added = label_added_at(pr)
+    except GhError as exc:
+        log(f"{pr.key}: {LABEL_UNREAD}: {exc}")
+        return LABEL_UNREAD
+    times = [pr.newest_pass_at] + [parse_ts(at) for at in known.values()]
+    if added is None or any(at and at >= added for at in times):
+        return REVIEWED_ONCE
+    return REVIEW_UNDATED if "" in known.values() else ""
 
 
 def paused_hold(ledger, pr: PR, quiet: timedelta, now):
@@ -1689,9 +1703,11 @@ def main():
                 why = "already covers its head"
             elif gave_up(ledger, named):
                 why = "carries the give-up flag"
-            elif reviewed_once(ledger, named):
-                why = (f"{REVIEWED_ONCE}; add a priority label to ask for one more "
-                       f"(take it off first if it is already on)")
+            elif hold := review_hold(ledger, named):
+                why = hold
+                if hold == REVIEWED_ONCE:
+                    why += ("; add a priority label to ask for one more "
+                            "(take it off first if it is already on)")
             elif paused_hold(ledger, named, paused_quiet, now):
                 why = "paused branch, still churning"
             elif in_cooldown(ledger, named, cooldown, now, cfg["barrenBackoffMax"])[0]:
@@ -1734,7 +1750,10 @@ def main():
             # human to the ledger to explain a hold the ledger knows nothing about.
             held = sum(1 for _, why in blocked if why.startswith("CodeRabbit paused"))
             waiting = sum(1 for _, why in blocked if why != REVIEWED_ONCE)
-            if held == waiting:
+            unread = [f"{pr.key}: {why}" for pr, why in blocked if why in UNREAD]
+            if unread:
+                decision["reason"] = "no candidate free — " + "; ".join(unread[:3])
+            elif held == waiting:
                 decision["reason"] = "every candidate is on a paused branch still churning"
             elif held:
                 decision["reason"] = (f"no candidate free — {held} churning on a paused "
@@ -1831,8 +1850,11 @@ def main():
                                   f"during the run — nothing fired")
             decision["note"] = decision["reason"].capitalize() + "."
             log(decision["reason"])
-        elif reviewed_once(ledger, target):
-            decision["reason"] = f"{target.key} was reviewed during the run — nothing fired"
+        elif hold := review_hold(ledger, target):
+            if hold in UNREAD:
+                problems.append(f"priority PR {target.key} held back — {hold}")
+            decision["reason"] = (f"{target.key} was reviewed during the run — nothing fired"
+                                  if hold == REVIEWED_ONCE else f"{target.key}: {hold} — nothing fired")
             decision["note"] = decision["reason"].capitalize() + "."
             log(decision["reason"])
         elif moved_into_hold:

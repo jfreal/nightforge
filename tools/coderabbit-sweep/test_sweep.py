@@ -33,9 +33,25 @@ def classify(reviews=(), comments=(), labels=()):
         return sweep.classify("o/r", 1, "@coderabbitai full review")
 
 
+def summary(sha, edited):
+    """The summary comment of a clean review of `sha`, last edited at `edited`."""
+    return {"user": {"login": sweep.BOT}, "created_at": sweep.iso(ago(900)), "updated_at": sweep.iso(edited),
+            "body": f"{sweep.RECENT_START} {sha} {sweep.RECENT_END}"}
+
+
+def finished(at):
+    return [{"app": {"slug": "coderabbitai"}, "conclusion": "success", "completed_at": sweep.iso(at)}]
+
+
 def rank(pr, ledger=None, checks=()):
+    """`checks`: the check runs GitHub answers with. None: it can't be read."""
     ledger = {"fired": []} if ledger is None else ledger
-    with mock.patch.object(sweep, "gh_json", lambda args: {"check_runs": list(checks)}):
+
+    def check_runs(args):
+        if checks is None:
+            raise sweep.GhError("nope")
+        return {"check_runs": list(checks)}
+    with mock.patch.object(sweep, "gh_json", check_runs):
         sweep.note_reviewed(ledger, [pr])
     with mock.patch.object(sweep, "commit_date", lambda *a: ago(600)):
         return sweep.rank_candidates([pr], ledger, CFG, timedelta(minutes=90), timedelta(minutes=120), NOW)
@@ -131,7 +147,7 @@ class Once(unittest.TestCase):
             gone = classify(old, [{**clean, "body": "skip review by coderabbit.ai"}], ["coderabbit-priority"])
             self.assertNotEqual(gone.tier, "current")
             self.assertEqual(rank(self.labelled(gone, ago(100)), ledger)[0], [])
-            self.assertEqual(ledger["reviewed"]["o/r#1"]["sha"], HEAD)
+            self.assertIn(HEAD, ledger["reviewed"]["o/r#1"])
 
     def test_an_edited_summary_does_not_date_the_clean_review_after_the_label(self):
         # Reviewed clean 400 min ago, labelled 300 ago, summary comment edited 200 ago by a push.
@@ -147,7 +163,7 @@ class Once(unittest.TestCase):
     def test_a_remembered_review_ranks_behind_a_never_reviewed_pr(self):
         seen, new = (self.labelled(classify(labels=["coderabbit-priority"]), ago(100)) for _ in range(2))
         new.key, new.number, new.created_at = "o/r#2", 2, ago(600)      # younger than `seen`
-        ledger = {"fired": [], "reviewed": {seen.key: {"sha": OLD, "at": sweep.iso(ago(400))}}}
+        ledger = {"fired": [], "reviewed": {seen.key: {OLD: sweep.iso(ago(400))}}}
         with mock.patch.object(sweep, "commit_date", lambda *a: ago(600)):
             got = sweep.rank_candidates([seen, new], ledger, CFG, timedelta(minutes=90), timedelta(minutes=120), NOW)
         self.assertEqual(got[0], [new, seen])
@@ -182,7 +198,37 @@ class Once(unittest.TestCase):
         def fail(args):
             raise sweep.GhError("nope")
         with mock.patch.object(sweep, "gh_paginated", fail):
-            self.assertEqual(rank(pr)[0], [])
+            # Held, and said so: not "already reviewed", which reads as if the label was answered.
+            self.assertEqual(rank(pr), ([], [(pr, sweep.LABEL_UNREAD)]))
+
+    def test_a_label_never_repeats_an_earlier_commit_the_branch_went_back_to(self):
+        ledger, label = {"fired": []}, ["coderabbit-priority"]
+        rank(classify(comments=[summary(HEAD, ago(500))]), ledger, finished(ago(500)))
+        rank(classify(comments=[summary(OLD, ago(300))]), ledger, finished(ago(300)))
+        back = self.labelled(classify(labels=label), ago(100))
+        self.assertEqual(back.tier, "never")
+        self.assertEqual(rank(back, ledger), ([], [(back, sweep.REVIEWED_ONCE)]))
+
+    def test_an_unread_review_time_holds_the_label_until_it_can_be_read(self):
+        # Reviewed clean 400 min ago, labelled 300 ago, summary edited 200 ago.
+        ledger = {"fired": []}
+
+        def pr(comments):
+            return self.labelled(classify(comments=comments, labels=["coderabbit-priority"]), ago(300))
+        first = pr([summary(OLD, ago(200))])
+        self.assertEqual(rank(first, ledger, None), ([], [(first, sweep.REVIEW_UNDATED)]))
+        # GitHub answers again, by when a push has overwritten the summary.
+        later = pr([])
+        self.assertEqual(rank(later, ledger, finished(ago(400)))[0], [later])
+
+    def test_a_clean_review_hidden_by_an_older_review_object_still_answers_the_label(self):
+        ledger, old, middle = {"fired": []}, review(LAYOUT, OLD, ago(500)), "c" * 40
+        rank(classify([old]), ledger)
+        pr = self.labelled(classify([old], [summary(middle, ago(200))], ["coderabbit-priority"]), ago(400))
+        self.assertEqual(rank(pr, ledger, finished(ago(300))), ([], [(pr, sweep.REVIEWED_ONCE)]))
+        # A label added after that clean review does ask.
+        pr = self.labelled(classify([old], [summary(middle, ago(200))], ["coderabbit-priority"]), ago(250))
+        self.assertEqual(rank(pr, ledger)[0], [pr])
 
 
 if __name__ == "__main__":
