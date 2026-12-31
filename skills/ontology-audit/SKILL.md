@@ -171,7 +171,10 @@ and "stop and report if you reach a product choice".
 1. **Add** the right home beside the old one. Nothing reads it yet, or one reader does. Record it from
    now on. Leave old rows empty unless the true value is certain, and never guess.
 2. **Move the readers** over, a few per PR, each shown to give the same answer as before. Where the new
-   home is empty for an old row, fall back to the old field.
+   home is empty for an old row, fall back to the old field. The fallback can't see a **stale** copy: a
+   version that writes only the old field can still change a row whose new home is already filled. So
+   before any reader moves, either have the database fill the new home from every old-field write, or
+   wait until no live version writes the old field alone. Say in the PR which one holds.
 3. **Stop writing** the old field, once nothing reads it.
 4. **Remove** it and the workarounds, once no live version writes it. This is where code gets deleted.
    If old rows still depend on the fallback, ask the owner what they should say first.
@@ -205,6 +208,7 @@ Green PRs can still break each other. Before calling the wave ready:
    typecheck, lint, tests, and migration checks. A clean git merge proves little: two PRs can declare
    the same name, or one PR's new guard can refuse another's test data.
 3. Fix a clash in one of the PRs and retest the combination.
+4. Write down the `BASE` commit and the PR commits you tested. Phase 8 compares against them.
 
 Then give the owner a table: PR, what it fixes in one line, checks, merge order, and any question.
 
@@ -215,6 +219,10 @@ Then give the owner a table: PR, what it fixes in one line, checks, merge order,
 - When merging on that word, do it one at a time, pinned to the commit you checked
   (`gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f sha=<sha> -f merge_method=<the repo's>`).
   Where merging deploys, that approval covers the deploy. Say so before merging.
+- Before each merge, compare `BASE` with the commit you tested in Phase 7. If it holds anything besides
+  this wave's own merges, or a PR has dropped out of the wave, merge the remaining branches with the
+  new `BASE` and run the full checks again first. A merge queue that tests each PR on current `BASE`
+  does the same job.
 - If anyone, a review bot included, has pushed since the approval, read the new commits and wait for
   fresh checks. Merge only if they just correct the approved change, and tell the owner what they did. If
   they change what the PR does, ask again.
