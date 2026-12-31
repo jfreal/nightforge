@@ -132,6 +132,7 @@ CLIs you have already installed and signed in to, and it uses their credentials:
 | Your own sites | `error-sweep` (App Insights adapter) | `curl` | Sends `GET` requests to your own host to check that a fix took. |
 | NuGet | `error-sweep` (App Insights adapter) | `curl` | Reads public package version lists from `api.nuget.org`. |
 | OpenSEO | `index-sweep`, `internal-links` | OpenSEO MCP | Reads Google Search Console index status and search performance for your own sites' pages. Free. |
+| Package registries (npm and others) | `check-for-stupid` | the repo's package manager | Reads package versions and downloads tools to try in a scratch folder. |
 | Your own sites | `internal-links` | Python, `GET` | Reads the pages in your sitemap, only when the config names a sitemap instead of a build folder. |
 | Omega Indexer | `index-sweep` | Omega Indexer MCP | Reads campaign history and credits. Creates indexing campaigns, at 1 credit per link. |
 | Google Fonts | `tools/coderabbit-sweep` board | the browser | The generated `board.html` loads IBM Plex from `fonts.googleapis.com` when you open it. |
@@ -234,6 +235,8 @@ skills/internal-links/
   SKILL.md                      the internal-link pass: measure, judge, a small capped PR, before-and-after
   scripts/link_graph.py         reads the rendered pages: wrong, dead and missing links, and phrases to link
   scripts/test_link_graph.py    its tests
+skills/check-for-stupid/
+  SKILL.md                      the "what's the most stupid thing here" audit — measured, ranked, read-only unless asked to fix
 skills/codebase-cleanup/
   SKILL.md                      the whole-repo audit — research, size, one PR per finding
 skills/codebase-gardening/
@@ -454,6 +457,24 @@ list.
 Comes with the plugin (see [Install](#install)).
 
 No card — the repo you point it at is the input.
+
+## `check-for-stupid`
+
+Answers "what's the most stupid thing we're doing in this repo?", then ranks everything else worth
+changing: the wrong library, hand-written code a tool already does better, a slow compiler, work
+repeated on every request, errors nobody hears about, code to delete. Subagents each take an area
+and measure, trying the alternative in a scratch folder. The skill re-checks the biggest claims
+itself and marks them ✓. The list also says which tempting upgrades aren't worth doing.
+
+It changes nothing unless you ask. `/nightforge:check-for-stupid fix 3 7` opens one draft PR for
+each finding you name, in small waves, after working out what the CI will cost. It never merges.
+
+For a line-by-line bug audit use `codebase-cleanup`. For mistakes that keep coming back use
+`codebase-gardening`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
 
 ## `codebase-cleanup`
 
