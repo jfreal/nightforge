@@ -1,4 +1,5 @@
 """Run from this folder: python -m unittest test_sweep.py"""
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -44,14 +45,16 @@ def finished(at):
 
 
 def rank(pr, ledger=None, checks=()):
-    """`checks`: the check runs GitHub answers with. None: it can't be read."""
+    """`checks`: the check runs GitHub answers with, one to a page. None: it can't be read."""
     ledger = {"fired": []} if ledger is None else ledger
 
     def check_runs(args):
         if checks is None:
             raise sweep.GhError("nope")
-        return {"check_runs": list(checks)}
-    with mock.patch.object(sweep, "gh_json", check_runs):
+        pages = [json.dumps({"total_count": len(checks), "check_runs": [c]}) for c in checks]
+        pages = pages or ['{"total_count": 0, "check_runs": []}']
+        return "".join(pages if "--paginate" in args else pages[:1])
+    with mock.patch.object(sweep, "gh_raw", check_runs):
         sweep.note_reviewed(ledger, [pr])
     with mock.patch.object(sweep, "commit_date", lambda *a: ago(600)):
         return sweep.rank_candidates([pr], ledger, CFG, timedelta(minutes=90), timedelta(minutes=120), NOW)

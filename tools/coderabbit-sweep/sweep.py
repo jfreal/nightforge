@@ -846,7 +846,9 @@ def clean_finished_at(slug: str, sha: str):
     """
     try:
         # filter=all: a later "skipped" run on the same commit would hide the finished one.
-        runs = gh_json(["api", f"repos/{slug}/commits/{sha}/check-runs?filter=all&per_page=100"])["check_runs"]
+        # Every page: a success missed on page two would leave the review dated by the summary.
+        pages = gh_paginated([f"repos/{slug}/commits/{sha}/check-runs?filter=all&per_page=100"])
+        runs = [run for page in pages for run in page["check_runs"]]
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         raise GhError(f"unexpected check-runs answer: {exc}") from exc
     done = [parse_ts(r.get("completed_at")) for r in runs
