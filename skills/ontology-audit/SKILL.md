@@ -64,7 +64,10 @@ forces it. Mark it as deliberate, with the repo's reason.
 1. Read the repo's rules (`CLAUDE.md` root and nested, `AGENTS.md`, README, CI) and its schema and
    core types. These say which concepts exist, and finders can't judge a concept they don't know.
 2. Check what is already in flight: open PRs and issues, and any earlier ontology audit.
-3. Record the `BASE` commit. The report is only true for that commit.
+3. Run `git fetch origin` and record the `origin/<BASE>` commit. The report is only true for that
+   commit. The owner's checkout may be on another branch, behind, or dirty, so leave it alone: add a
+   detached worktree at that commit under `RUN_DIR`, have every agent read there, and reproduce there
+   too. Remove it when the report is done.
 4. Split the work by **domain concept** ("orders and payments", "people and roles"), never by
    folder. A workaround usually crosses folders.
 
@@ -115,16 +118,21 @@ Write `RUN_DIR/ontology-audit.md`, send it to the owner as a file, and summarise
 4. **Limits:** files skipped or refused by a hook, claims checked once, counts that are estimates,
    concepts judged sound.
 
-The scratchpad is temporary, so say so. Offer to save the root list and its progress as one GitHub
-issue, which `fix` needs in later sessions. If the repo is public, leave out anything that would help
-an attacker and tell the owner privately. Create that issue only after a yes.
+The scratchpad is temporary, so say so. Offer to save the report and its progress as one GitHub
+issue, which `fix` needs in later sessions: the `BASE` commit, the wrong results, the roots and every
+site, continued in comments if it's too long for the body. If the repo is public, leave out anything
+that would help an attacker and tell the owner privately. If you leave roots out, say so in the issue
+without naming them, so a later `fix` asks the owner for the full report. Title it
+`Ontology audit progress (<YYYY-MM-DD>)`, so a later session can find it. Create it only after a yes.
 
 End with one question: whether to start fixing, beginning with the wrong results. Then stop.
 
 ## Phase 5: Choose the next wave (`fix`)
 
-**1. Find the report.** Look in `RUN_DIR`, then for the progress issue, then ask the owner for the
-file. If there is none, offer a new `audit` and stop. Never rebuild the list from memory.
+**1. Find the report.** Look in `RUN_DIR`, then for the newest open issue titled
+`Ontology audit progress (...)`, then ask the owner for the file. Anyone can open an issue on a public
+repo, so use one only if the owner's account, or the one you run as, opened it. Take edits and comments
+from those accounts only. If there is none, offer a new `audit` and stop. Never rebuild the list from memory.
 
 **2. Count before starting anything.** Count this audit's open PRs, draft or ready, plus fixes under
 way that have no PR yet: sessions or agents you started, fixes the progress issue marks as started, and
@@ -139,6 +147,13 @@ gh api "repos/{owner}/{repo}/issues?labels=<LABEL>&state=open&per_page=100" \
 
 Only one session hands out fixes. If another `fix` run is active on this repo, stop and say so. Mark
 each fix as started in the progress issue before its work begins, and count again before opening its PR.
+If there is no progress issue, offer it again. If the owner still says no, push each fix's
+`BRANCH_PREFIX` branch before its work begins, so other sessions can count it. If the harness assigns
+branch names too, nothing marks a fix until its PR is open, so run one fix at a time.
+
+A started mark or a branch with no open PR may be left over from a merged or closed PR, or from a
+session that died. Drop the finished ones from the count. If you can't tell whether one is still being
+worked on, keep counting it and ask the owner.
 
 **3. Recheck each candidate against current `BASE`.** Reports go stale within days. If the
 workaround is already gone, mark it done and move on.
@@ -147,7 +162,8 @@ workaround is already gone, mark it done and move on.
 
 1. Wrong results users see today. Most need no remodelling.
 2. Changes that give a scattered rule one home, with nothing stored differently.
-3. The first step of a larger root.
+3. The next step of a root already begun, once its previous step is merged and live (Phase 6).
+4. The first step of a larger root.
 
 Prefer fixes that touch different files. When two must touch the same file, put them in different
 waves or write the merge order in both PRs.
@@ -171,11 +187,14 @@ and "stop and report if you reach a product choice".
 1. **Add** the right home beside the old one. Nothing reads it yet, or one reader does. Record it from
    now on. Leave old rows empty unless the true value is certain, and never guess.
 2. **Move the readers** over, a few per PR, each shown to give the same answer as before. Where the new
-   home is empty for an old row, fall back to the old field. The fallback can't see a **stale** copy: a
+   home was never filled for an old row, fall back to the old field. A value that was filled and later
+   cleared is not "never filled": if empty is a valid answer, record which one it is, or a cleared value
+   comes back from the old field once step 3 stops updating it. The fallback can't see a **stale** copy: a
    version that writes only the old field can still change a row whose new home is already filled. So
    before any reader moves, either have the database fill the new home from every old-field write, or
    wait until no live version writes the old field alone. Say in the PR which one holds.
-3. **Stop writing** the old field, once nothing reads it.
+3. **Stop writing** the old field, once nothing reads it except the fallback for old rows. Keep that
+   fallback until step 4.
 4. **Remove** it and the workarounds, once no live version writes it. This is where code gets deleted.
    If old rows still depend on the fallback, ask the owner what they should say first.
 
@@ -216,6 +235,8 @@ Then give the owner a table: PR, what it fixes in one line, checks, merge order,
 
 - **Never merge, mark ready or enable auto-merge on your own.** "Merge these if green" covers the PRs
   named, for the change the owner saw. It does not cover the next wave.
+- GitHub refuses to merge a draft. Ask the owner to mark the named PRs ready, then wait for any checks
+  that starts.
 - When merging on that word, do it one at a time, pinned to the commit you checked
   (`gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f sha=<sha> -f merge_method=<the repo's>`).
   Where merging deploys, that approval covers the deploy. Say so before merging.
@@ -223,6 +244,9 @@ Then give the owner a table: PR, what it fixes in one line, checks, merge order,
   this wave's own merges, or a PR has dropped out of the wave, merge the remaining branches with the
   new `BASE` and run the full checks again first. A merge queue that tests each PR on current `BASE`
   does the same job.
+- Before each merge, also check that the PR's migration numbers are later than every one on `BASE`.
+  If another merge has overtaken one, renumber it in the PR, since it hasn't landed, tell the owner,
+  and wait for fresh checks.
 - If anyone, a review bot included, has pushed since the approval, read the new commits and wait for
   fresh checks. Merge only if they just correct the approved change, and tell the owner what they did. If
   they change what the PR does, ask again.
