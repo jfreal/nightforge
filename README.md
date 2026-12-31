@@ -238,6 +238,9 @@ skills/codebase-cleanup/
   SKILL.md                      the whole-repo audit — research, size, one PR per finding
 skills/codebase-gardening/
   SKILL.md                      repeated mistakes from git history, each turned into a proven rule, one PR per weed
+skills/ontology-audit/
+  SKILL.md                      code that works around a wrong domain model — audit, then small PRs, 5 at a time
+  EVIDENCE.md                   dated case law behind each rule — grepped, never read whole
 skills/moat-sweep/
   SKILL.md                      the source-code test and 7 Powers on one product, ranked moat ideas, one PR per idea
 skills/pr-sweep/
@@ -482,6 +485,21 @@ check whose error names what to use instead, then a test, with docs as the last 
 check is proven to fail on a real past commit that had the bug and pass on the fix, and that proof
 goes in the PR body. One small draft PR per weed. It never merges, and opens fewer PRs
 rather than inventing a weed. User-invokable: `/nightforge:codebase-gardening`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `ontology-audit`
+
+Finds the places where code works around a wrong model of its own domain: one field that means two
+things, a real thing with no record, a magic value such as "round 0", or the same fact stored twice.
+Finders split the repo by domain concept, one more starts from symptoms, and separate agents try to
+refute what they find. The report leads with what users see wrong today, then ranks the root causes
+and lists every site as `path:line`. `audit` (the default) only reports. `fix` repairs the findings
+through draft PRs, each the smallest safe step, with **at most 5 open at a time**, and tests each wave
+merged together. It never merges without the owner's word. User-invokable:
+`/nightforge:ontology-audit`.
 
 ### Install
 
