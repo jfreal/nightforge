@@ -76,6 +76,10 @@ the sweep cannot know which PR is blocking a release. Create the label in each r
 GitHub labels are per-repo — and keep it to one or two names, because a label applied to half the
 fleet ranks nothing at all.
 
+It is also the only way to get a second review. A PR gets one, whatever is pushed later; adding the
+label after that review asks for one more, once something new has been pushed. Leaving it on does
+not keep asking.
+
 It reorders the queue; it does not unlock a guard. A labelled PR still waits out its cooldown, a
 churning paused branch, and the give-up flag, because those are what stop one PR eating the whole
 allowance. The run names the guard holding a labelled PR in its report, so a label that appears to
@@ -88,7 +92,7 @@ run interval defeats the purpose.
 **Paused quiet** and **barren backoff max** — the two guards against one busy PR eating the fleet's
 budget. Raise *paused quiet* on a fleet where agents push in long bursts; it only delays a PR whose
 branch CodeRabbit has already flagged as churning, and never a quiet one. Raise *barren backoff max*
-where PRs sit open a long time between real changes, lower it where a stale review costs little.
+where PRs get relabelled often, lower it where an extra review costs little.
 `0` disables the backoff. Neither can retire a PR — only the give-up flag does that.
 
 Whatever these become, **retention must outlast the longest window they can produce**
