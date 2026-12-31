@@ -121,8 +121,9 @@ Write `RUN_DIR/ontology-audit.md`, send it to the owner as a file, and summarise
 The scratchpad is temporary, so say so. Offer to save the report and its progress as one GitHub
 issue, which `fix` needs in later sessions: the `BASE` commit, the wrong results, the roots and every
 site, continued in comments if it's too long for the body. If the repo is public, leave out anything
-that would help an attacker and tell the owner privately. If you leave roots out, say so in the issue
-without naming them, so a later `fix` asks the owner for the full report. Title it
+that would help an attacker and tell the owner privately. If you leave anything out (a root, a site
+or a wrong result), say so in the issue without describing it. A later `fix` then gets the full report
+from the owner before using the list. Title it
 `Ontology audit progress (<YYYY-MM-DD>)`, so a later session can find it. Create it only after a yes.
 
 End with one question: whether to start fixing, beginning with the wrong results. Then stop.
@@ -245,8 +246,9 @@ Then give the owner a table: PR, what it fixes in one line, checks, merge order,
   new `BASE` and run the full checks again first. A merge queue that tests each PR on current `BASE`
   does the same job.
 - Before each merge, also check that the PR's migration numbers are later than every one on `BASE`.
-  If another merge has overtaken one, renumber it in the PR, since it hasn't landed, tell the owner,
-  and wait for fresh checks.
+  If another merge has overtaken one, renumber it in the PR, since it hasn't landed, and tell the
+  owner. Then repeat Phase 7 for the PRs left in the wave, wait for fresh checks, and pin the merge to
+  the new commit.
 - If anyone, a review bot included, has pushed since the approval, read the new commits and wait for
   fresh checks. Merge only if they just correct the approved change, and tell the owner what they did. If
   they change what the PR does, ask again.
