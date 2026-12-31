@@ -487,6 +487,20 @@ rather than inventing a weed. User-invokable: `/nightforge:codebase-gardening`.
 
 Comes with the plugin (see [Install](#install)).
 
+## `verification-loop`
+
+Decides how to prove a change works before anyone writes a test for it. It picks the cheapest check
+that would notice the change breaking: example tests, property tests, a faithful fake, a browser
+test, or running the app and looking. Tests assert what a user or caller can see, not source text or
+markup, and each new one has to be seen failing before it counts. It proposes test removals with a
+reason and never makes them. Claude loads it when it is about to write, review or prune tests. For
+cutting CI minutes, use [`ci-cost-sweep`](#ci-cost-sweep). User-invokable:
+`/nightforge:verification-loop`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
 ## `moat-sweep`
 
 Asks what a product would still have if every competitor had its source code, then helps build
