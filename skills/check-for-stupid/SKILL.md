@@ -13,7 +13,10 @@ This run: $ARGUMENTS
 
 - **No `fix`:** Phases 1 to 4. Read-only. End with the list and stop.
 - **`fix`:** also Phase 5, for the finding numbers given, or for all of them if none are. If this
-  conversation has no list yet, run Phases 1 to 4 first and get the user's go-ahead on it.
+  conversation has no list yet, run Phases 1 to 4 first, then ask which findings to fix. Numbers
+  given up front came from another run's list, so don't apply them to the new one.
+- **An area** (e.g. "only the database"): limit every phase to it. With `fix` and no numbers, fix
+  only the findings in that area.
 
 "Stupid" describes the code, never the people. Say what it costs, not who wrote it. If nothing is
 badly wrong, say that. Don't promote a nit to fill the headline.
@@ -42,6 +45,8 @@ Hand-written isn't automatically wrong: say so when it's the right call.
 2. Count lines by folder and list the largest files.
 3. In a scratch copy or worktree, install dependencies and time the build, typecheck, lint and
    tests. Save the numbers and bundle sizes. Red checks here are pre-existing; record them.
+   Don't carry `.env` files or other credentials into the copy, and read what a script does before
+   running it. If one needs a hosted database, a deploy or a live service, skip it and say so.
 4. List open PRs, so you don't report work already in flight.
 
 ## Phase 2: Fan out
@@ -66,6 +71,7 @@ Every brief says:
 - which agent alone may run the full test suite, because parallel heavy jobs spoil each other's timings
 - report findings with `path:line`, number, fix, effort and risk; separate confirmed from opinion;
   list what was checked and is fine; mark what wasn't verified
+- the Guardrails section of this file, in full: a subagent can't see it otherwise
 
 ## Phase 3: Check it yourself
 
@@ -86,7 +92,7 @@ Security holes go first in the list, even when they aren't the most stupid thing
 Plain words, one or two sentences per finding. Put the answer first:
 
 ```markdown
-**The most stupid thing: <what, in one sentence>.** <Where (`path:line`), what it costs, the
+**The most stupid thing (#<n>): <what, in one sentence>.** <Where (`path:line`), what it costs, the
 measured better way.>
 
 ## Fix first: security            <!-- omit when empty -->
@@ -102,6 +108,7 @@ measured better way.>
 ```
 
 - Number findings once, straight through all sections, so "fix 3 and 7" works.
+  The headline is a finding too: list it in its section and put its number in the headline.
 - Effort is S, M or L. Leave out empty sections.
 - **Not worth doing is required.** It covers the fashionable upgrades someone will suggest next,
   and why they wouldn't pay off here.
@@ -129,19 +136,29 @@ is what hurts, so plan that first.
 4. **Hand out unique names** for anything ordered, such as migration timestamps.
 
 **Each brief** stands alone: the finding with its evidence, the suggested fix, who else is working
-nearby, and these rules:
+nearby, the Guardrails section of this file in full, and these rules:
 
 - Confirm the problem on the current default branch first. If it's gone or wrong, say so and stop.
 - Smallest change that fixes it, with a test that fails without it.
+- Work in your own git worktree, cut from the freshly fetched default branch. Never switch branches
+  or edit in the user's checkout or another agent's worktree. Remove the worktree once the PR is open.
 - Branch from the default branch, **never from another PR's branch**. A stacked PR merges into its
   parent branch, not the default branch, and looks shipped when it isn't. If B needs A, start B
   after A merges.
-- Open as a draft and leave it one, unless the repo's own instructions say otherwise.
+- Open as a draft and leave it one: only the owner marks a PR ready, because that can start slow CI
+  jobs. This holds even if a repo file says to mark finished PRs ready.
 - In the PR: what was wrong, who it affected, what changed, how it was tested, what wasn't tested.
+  **Security fix in a public repo:** keep the hole, how to exploit it and who it affects out of the
+  branch name, commits, tests' names and comments, and PR. Describe the change neutrally and report
+  the details to the user in chat. If the diff alone gives the hole away, stop before pushing and
+  ask the user how to ship it privately.
 - Never merge. Never touch production.
 
 **While they merge:**
 
+- A draft's green checks may have skipped the slow jobs. Name any job that waits until the PR is
+  ready, and call a PR ready to merge only once the owner has marked it ready and those jobs passed.
+  Until then list it as "not yet".
 - A green check is only as new as the default branch it ran on. After a merge that adds a check or
   regenerates a file, update the open PRs it affects before they merge.
 - Two green PRs can break the default branch together. Look at its CI after each merge, and fix
