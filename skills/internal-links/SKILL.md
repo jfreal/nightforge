@@ -1,6 +1,6 @@
 ---
 name: internal-links
-description: Audit and improve the internal links on a content site, for search and for readers. A script measures the rendered pages (links that point at the wrong page, dead or redirecting links, pages nothing links to) and finds phrases already in the text that could carry a link to a page Search Console says is close to ranking. Claude judges each one, and fix scope opens one small PR with a change log. Driven by the repo's .claude/internal-links/config.json. Use when asked to audit or add internal links, find orphan pages, or run the weekly internal-links pass.
+description: Audit and improve the internal links on a content site, for search and for readers. A script measures the rendered pages (links that point at the wrong page, dead or redirecting links, pages nothing links to) and finds phrases already in the text that could carry a link to a page Search Console says is close to ranking. Claude judges each one, and fix scope opens one small draft PR with a change log. Driven by the repo's .claude/internal-links/config.json. Use when asked to audit or add internal links, find orphan pages, or run the weekly internal-links pass.
 user-invocable: true
 argument-hint: "[audit | fix]"
 arguments: [scope]
@@ -13,7 +13,7 @@ pace" matched a search for grade-adjusted pace and had nothing to do with it.
 This file is the same in every repo. Everything about one site lives in that repo's
 `.claude/internal-links/config.json`. With no config, offer to write one (below) and stop there.
 
-`$scope` is empty or `audit` (report, change nothing) or `fix` (make the changes and open a PR).
+`$scope` is empty or `audit` (report, change nothing) or `fix` (make the changes and open a draft PR).
 Anything else stops the run.
 
 ## Limits, and why they are low
@@ -121,7 +121,9 @@ a forced link. Prefer fewer. Dropping a weak candidate costs nothing.
 ## Fix
 
 1. **One PR at a time.** List open PRs whose head starts with `links/`. If there is one, stop and
-   report it.
+   report it. Do the same for a pushed `links/` branch with no PR in any state (a hook refused
+   `--draft` last time): check `git ls-remote --heads origin "refs/heads/links/*"`, then
+   `gh pr list --state all --head <branch>` for each.
 2. Branch `links/<YYYY-MM-DD>` from a fresh default branch, in a worktree when unattended.
 3. Edit the page sources, never built HTML. The only edits allowed are: wrapping existing words in a
    link, changing a link's address, adding pages to an existing related-pages list, and the log.
@@ -142,7 +144,8 @@ a forced link. Prefer fewer. Dropping a weak candidate costs nothing.
    grown by accident, and each new link must count toward its target. Run the repo's own checks for
    the site.
 6. Separate commits for corrections, new links and lists, so any one can be reverted alone. Open the
-   PR **ready for review**. Its body carries the table: source, words, target, query, position.
+   PR **as a draft** (`gh pr create --draft`) and leave it one: only the owner marks a PR ready. If a
+   hook on the machine refuses `--draft`, leave the branch pushed and report the hook. The PR body carries the table: source, words, target, query, position.
    Merging is the owner's approval. **Never merge it, and never push to the default branch.**
 
 ## Measure
