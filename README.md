@@ -741,8 +741,9 @@ to, and lists that no longer match disk. Fix scope repairs them, and never delet
 a detail.
 
 It is one skill for every repo. Each repo adds `.claude/sync-docs/config.json`, which says where its
-sources and docs are and which checks apply (index, status, tests, inventory), plus its
-`registry.json` and, if needed, a `rules.md`. This repo uses it on itself: `docs/project-card-template.md`
+sources and docs are and which checks apply (index, status, tests, inventory, references, posts),
+plus its `registry.json` and, if needed, a `rules.md`. The `posts` check also collects the public
+posts and videos about each page, so the page can link to them. This repo uses it on itself: `docs/project-card-template.md`
 documents a card that the pipeline and every adapter *read*, so a new required field in an adapter
 would otherwise make that page silently wrong.
 
