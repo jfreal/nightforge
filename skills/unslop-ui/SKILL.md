@@ -24,6 +24,7 @@ First inspect the actual running application and its source code. Do not start c
 - Inspect the running dashboard and identify the actual route, components, layouts, styles and design system.
 - Understand what the product does, who uses it and what decisions users make on this screen.
 - Trace the existing data sources, API calls, state management, filters, actions and navigation.
+- Capture "before" screenshots at desktop, tablet and mobile widths before editing anything. Note the exact widths, route and data so the "after" shots match.
 - Identify specific UI problems:
   - Misaligned headings, cards and content edges.
   - Inconsistent spacing, padding and border radii.
@@ -124,14 +125,16 @@ Do not simply shrink the desktop layout to fit a mobile screen.
 
 - Run the application and inspect actual browser screenshots, not just the code.
 - Compare the original dashboard against the updated dashboard.
+- Find every other screen that uses a shared component or style you changed, and open those screens too. Fix anything the change broke there, and list any screen you could not check.
 - Verify spacing, typography, alignment, colors, borders and visual hierarchy.
 - Test the changed navigation, filters, buttons, dropdowns, tabs, charts and other interactive elements.
+- Use local or test data for any action that writes, deletes, sends or charges. If only live data is available, don't trigger those actions; list them as not verified.
 - Verify real data bindings and calculations remain correct.
 - Check loading, empty, error and populated states.
 - Check keyboard navigation, visible focus states, text contrast and responsive behavior.
 - Inspect browser console errors and network failures.
 - Fix any visual or functional issues found during testing.
-- Capture updated desktop, tablet and mobile screenshots after the fixes.
+- Capture updated desktop, tablet and mobile screenshots after the fixes, at the same widths, route and data as the "before" set.
 
 ## IMPORTANT RULES
 
