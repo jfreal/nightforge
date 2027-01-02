@@ -15,6 +15,8 @@ Improve my existing dashboard while preserving its original purpose, information
 
 Study the reference for its visual principles: precise alignment, consistent spacing, clear hierarchy, organized navigation, balanced KPI cards, restrained charts, clean typography and reusable content components.
 
+If no design reference is attached, don't stop to ask for one. Use those same principles, the product's own design system and its best-made existing screens as the quality benchmark, and let the Step 1 audit findings decide what to fix. The later rules about not copying the reference then have nothing to apply to.
+
 First inspect the actual running application and its source code. Do not start changing components before understanding how the dashboard works.
 
 ## Step 1: AUDIT THE EXISTING DASHBOARD
