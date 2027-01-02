@@ -262,6 +262,8 @@ skills/changelog-entry/
   SKILL.md                      writes the PR's changelog file, sized major/medium/minor, in users' words
 skills/perceived-performance/
   SKILL.md                      makes a UI feel fast — time budgets, optimistic UI, skeletons, prefetch
+skills/unslop-ui/
+  SKILL.md                      cleans up an existing dashboard: audit, fix shared components, screenshot proof
 skills/video-logo-intro/
   SKILL.md                      prepends an animated logo opening to a video with ffmpeg
   scripts/logo-intro.sh         the renderer: glow, wordmark, xfade, preview contact sheet
@@ -668,6 +670,19 @@ instant acknowledgment, optimistic UI with rollback, skeletons, keeping stale co
 refetch, prefetch on intent, stale-while-revalidate, streaming, or a background job. It ends with
 a checklist run on a throttled network. Reviews come back as a table of interactions with a
 recommended pattern and priority for each. User-invokable: `/nightforge:perceived-performance`.
+
+### Install
+
+Comes with the plugin (see [Install](#install)).
+
+## `unslop-ui`
+
+Makes an existing dashboard look deliberate without turning it into a different one. It audits the
+running app and reports the problems before changing anything, then fixes layout, spacing,
+typography, cards, charts and tables through the shared components. Features, data, routes and
+permissions stay as they are, and it flags anything that would change product behaviour. It ends
+with before-and-after screenshots at desktop, tablet and mobile widths. Attach a design reference
+if you have one. User-invokable: `/nightforge:unslop-ui`.
 
 ### Install
 
